@@ -24,7 +24,7 @@ st.set_page_config(
 CUSTOM_CSS = """
 <style>
     .block-container {
-        padding-top: 0.9rem;
+        padding-top: 2.3rem;
         padding-bottom: 2rem;
         max-width: 98.5%;
     }
@@ -140,6 +140,16 @@ CUSTOM_CSS = """
         border-radius: 9px;
         margin-bottom: 8px;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+    div[data-testid="stDataFrame"] {
+        border: 1px solid #CBD5E1;
+        border-radius: 10px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+    button[data-baseweb="tab"] {
+        font-weight: 700 !important;
+        font-size: 0.92rem !important;
     }
 </style>
 """
@@ -520,6 +530,7 @@ def build_combined_parquet(
 # ==============================================================================
 # DUCKDB FAST AGGREGATION ENGINE (INCLUDES 'Route' COLUMN)
 # ==============================================================================
+@st.cache_data(show_spinner=False)
 def run_comparison_query(
     df: pd.DataFrame,
     base_month: str,
@@ -871,6 +882,7 @@ def style_comparison_table(
 # ROW 1 = TITLE | ROW 2 = DYNAMIC SUBTOTAL GRAND TOTAL | ROW 3 = HEADER (FILTER)
 # ROW 4+ = DATA ROWS (SO GRAND TOTAL UPDATES LIVE ON EXCEL FILTER!)
 # ==============================================================================
+@st.cache_data(show_spinner=False)
 def build_formatted_excel(
     lh_summary_data: pd.DataFrame,
     route_summary_data: pd.DataFrame,
@@ -1574,22 +1586,36 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
         st.session_state[k_flt_srch] = ""
 
     # --------------------------------------------------------------------------
-    # QUICK COMPARISON & LH SHORTCUT BAR
+    # QUICK COMPARISON DROPDOWN & LH SHORTCUT BAR
     # --------------------------------------------------------------------------
-    q_cols = st.columns([2.2, 1.25, 1.15, 1.15, 1.5])
+    # Build all valid month-vs-month comparison pairs (newest first)
+    comp_pair_map: Dict[str, Tuple[str, str]] = {}
+    for i_m in range(len(available_months) - 1, 0, -1):
+        for j_m in range(i_m - 1, -1, -1):
+            lbl = f"{available_months[j_m]} vs {available_months[i_m]}"
+            comp_pair_map[lbl] = (available_months[j_m], available_months[i_m])
+    comp_pair_options = list(comp_pair_map.keys())
+    k_comp_preset = f"{section_key}_comp_preset"
+    curr_pair_lbl = f"{st.session_state[k_flt_base]} vs {st.session_state[k_flt_comp]}"
+    if k_comp_preset not in st.session_state or st.session_state[k_comp_preset] not in comp_pair_options:
+        st.session_state[k_comp_preset] = curr_pair_lbl if curr_pair_lbl in comp_pair_options else comp_pair_options[0]
+
+    def _on_preset_change():
+        chosen = st.session_state[k_comp_preset]
+        if chosen in comp_pair_map:
+            st.session_state[k_flt_base], st.session_state[k_flt_comp] = comp_pair_map[chosen]
+
+    q_cols = st.columns([2.0, 1.25, 1.1, 1.1, 1.4])
     with q_cols[0]:
-        preset_pairs = [(available_months[-2], available_months[-1])]
-        if len(available_months) >= 3:
-            preset_pairs.append((available_months[-3], available_months[-2]))
-            preset_pairs.append((available_months[-3], available_months[-1]))
-        p_cols = st.columns(len(preset_pairs))
-        for i, (m1, m2) in enumerate(preset_pairs):
-            if p_cols[i].button(f"{m1} vs {m2}", use_container_width=True, key=f"{section_key}_preset_{i}"):
-                st.session_state[k_flt_base] = m1
-                st.session_state[k_flt_comp] = m2
-                st.rerun()
+        st.selectbox(
+            "📅 Comparison Period",
+            options=comp_pair_options,
+            key=k_comp_preset,
+            on_change=_on_preset_change,
+        )
 
     with q_cols[1]:
+        st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
         if "National LH" in all_lh_types:
             if st.button("🎯 National LH Only", use_container_width=True, key=f"{section_key}_btn_nat"):
                 st.session_state[k_flt_lh] = ["National LH"]
@@ -1597,14 +1623,17 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
                 st.rerun()
 
     with q_cols[2]:
+        st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
         if st.button("🌐 All LH Types", use_container_width=True, key=f"{section_key}_btn_all_lh"):
             st.session_state[k_flt_lh] = all_lh_types
             st.rerun()
 
     with q_cols[3]:
+        st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
         if st.button("🔄 Reset Filters", use_container_width=True, key=f"{section_key}_btn_reset_flt"):
             st.session_state[k_flt_base] = default_base
             st.session_state[k_flt_comp] = default_compare
+            st.session_state[k_comp_preset] = f"{default_base} vs {default_compare}"
             st.session_state[k_flt_lh] = all_lh_types
             st.session_state[k_flt_rt] = []
             st.session_state[k_flt_srch] = ""
@@ -1613,6 +1642,7 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
             st.rerun()
 
     with q_cols[4]:
+        st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
         edit_cnt = len(st.session_state[k_edits])
         if st.button(
             f"↩️ Reset All Edits ({edit_cnt})" if edit_cnt > 0 else "↩️ Reset All Edits",
@@ -1629,7 +1659,7 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
     # --------------------------------------------------------------------------
     # MAIN FILTER CONTROL BAR
     # --------------------------------------------------------------------------
-    f1, f2, f3, f4, f5 = st.columns([1.15, 1.15, 1.8, 2.0, 1.7])
+    f1, f2, f3, f4, f5 = st.columns([1.1, 1.1, 1.8, 2.0, 1.7])
     with f1:
         base_month = st.selectbox("Base Month", options=available_months, key=k_flt_base)
     with f2:
@@ -1973,14 +2003,58 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
         )
 
     # --------------------------------------------------------------------------
-    # SUB-TABS: ROUTE COMPARISON & DRILL-DOWN | LH-WISE COMPARISON
+    # SUB-TABS: ROUTE PAIR | UP/DOWN DIRECTION | LH-WISE COMPARISON
     # --------------------------------------------------------------------------
-    sub_route, sub_lh = st.tabs(
+    sub_route, sub_dir, sub_lh = st.tabs(
         [
-            f"📍 Route & Line-Haul Comparison ({len(route_view_df)} Pairs)",
+            f"📍 Route Pair Comparison ({len(route_view_df)} Pairs)",
+            f"↕️ UP / DOWN Direction Comparison ({len(dir_view_df)} Legs)",
             "📊 Line-Haul Type Comparison (LH-Wise)",
         ]
     )
+
+    with sub_dir:
+        d_top1, d_top2 = st.columns([2.6, 1.4])
+        with d_top1:
+            st.markdown(
+                f'<div class="section-title">{section_label} — UP / DOWN Direction Comparison ({base_month} vs {compare_month})</div>',
+                unsafe_allow_html=True,
+            )
+        with d_top2:
+            dir_filter_choice = st.radio(
+                "Direction Filter",
+                options=["Both (UP & DOWN)", "UP Only", "DOWN Only"],
+                horizontal=True,
+                label_visibility="collapsed",
+                key=f"{section_key}_dir_only_flt",
+            )
+
+        dir_tab_df = dir_view_df.copy()
+        if dir_filter_choice == "UP Only":
+            dir_tab_df = dir_tab_df[dir_tab_df["Direction"].str.startswith("UP", na=False)]
+        elif dir_filter_choice == "DOWN Only":
+            dir_tab_df = dir_tab_df[dir_tab_df["Direction"].str.startswith("DOWN", na=False)]
+
+        if dir_tab_df.empty:
+            st.info("No UP / DOWN legs match your current filters.")
+        else:
+            dir_with_total = add_top_grand_total(dir_tab_df, "Route_Pair")
+            styled_dir_tab = style_comparison_table(
+                dir_with_total,
+                base_month,
+                compare_month,
+                id_cols=["Route_Pair", "Direction", "Route"],
+                compact_mode=compact_mode,
+            )
+            st.dataframe(
+                styled_dir_tab,
+                use_container_width=True,
+                hide_index=True,
+                height=min(540, 46 + 35 * len(dir_with_total)),
+                column_config={
+                    "Route": st.column_config.TextColumn("Route", width="large"),
+                },
+            )
 
     with sub_lh:
         st.markdown(
