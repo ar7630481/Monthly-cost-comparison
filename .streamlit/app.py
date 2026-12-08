@@ -9,6 +9,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import streamlit as st
+from xlsxwriter.utility import xl_col_to_name
 
 # ==============================================================================
 # PAGE CONFIGURATION & MODERN LIGHT UI CSS
@@ -866,12 +867,14 @@ def style_comparison_table(
 
 
 # ==============================================================================
-# EXECUTIVE 4-SHEET EXCEL EXPORT (EXACT STREAMLIT SEQUENCE & FORMATTING)
+# EXECUTIVE 4-SHEET EXCEL EXPORT
+# ROW 1 = TITLE | ROW 2 = DYNAMIC SUBTOTAL GRAND TOTAL | ROW 3 = HEADER (FILTER)
+# ROW 4+ = DATA ROWS (SO GRAND TOTAL UPDATES LIVE ON EXCEL FILTER!)
 # ==============================================================================
 def build_formatted_excel(
-    lh_summary: pd.DataFrame,
-    route_summary_sorted: pd.DataFrame,
-    direction_summary_sorted: pd.DataFrame,
+    lh_summary_data: pd.DataFrame,
+    route_summary_data: pd.DataFrame,
+    direction_summary_data: pd.DataFrame,
     raw_export_df: pd.DataFrame,
     base_month: str,
     compare_month: str,
@@ -880,14 +883,13 @@ def build_formatted_excel(
     export_all_flag: bool,
     section_label: str,
     sort_label: str,
-    compact_mode: bool,
 ) -> bytes:
     """
-    4-sheet executive workbook matching exact Streamlit sort order & column sequence:
+    4-sheet executive workbook with dynamic SUBTOTAL Grand Total in Row 2:
       1. LH Summary
       2. Route Comparison (Route Pair + Route as col 1 & 2, exact active sort order)
       3. Direction Breakdown (UP/DOWN + Route in exact same Route Pair order)
-      4. Filtered Raw Data (Front columns first, extra columns back, sorted cleanly)
+      4. Filtered Raw Data (Row 2 dynamic SUBTOTAL for Cost/Cap/Weight/Util/Cost per KG)
     """
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
@@ -895,16 +897,16 @@ def build_formatted_excel(
         font_name = "Segoe UI"
 
         fmt_title = wb.add_format(
-            {"font_name": font_name, "bold": True, "font_size": 14, "font_color": "#0F172A", "valign": "vcenter"}
-        )
-        fmt_subtitle = wb.add_format(
-            {"font_name": font_name, "font_size": 9.5, "font_color": "#475569", "valign": "vcenter"}
-        )
-        fmt_banner_lbl = wb.add_format(
-            {"font_name": font_name, "bold": True, "font_size": 10, "bg_color": "#EFF6FF", "border": 1, "border_color": "#CBD5E1", "font_color": "#1E3A8A"}
-        )
-        fmt_banner_val = wb.add_format(
-            {"font_name": font_name, "font_size": 10, "bg_color": "#FFFFFF", "border": 1, "border_color": "#CBD5E1", "font_color": "#0F172A"}
+            {
+                "font_name": font_name,
+                "bold": True,
+                "font_size": 12,
+                "font_color": "#0F172A",
+                "bg_color": "#F1F5F9",
+                "valign": "vcenter",
+                "border": 1,
+                "border_color": "#CBD5E1",
+            }
         )
         fmt_header = wb.add_format(
             {
@@ -921,7 +923,15 @@ def build_formatted_excel(
             }
         )
 
-        def make_cell_fmt(bg: str, num_fmt: Optional[str] = None, bold: bool = False, color: str = "#0F172A", align: str = "right"):
+        def make_cell_fmt(
+            bg: str,
+            num_fmt: Optional[str] = None,
+            bold: bool = False,
+            color: str = "#0F172A",
+            align: str = "right",
+            bottom_border: int = 1,
+            bottom_color: str = "#CBD5E1",
+        ):
             props = {
                 "font_name": font_name,
                 "font_size": 10,
@@ -930,6 +940,8 @@ def build_formatted_excel(
                 "bold": bold,
                 "border": 1,
                 "border_color": "#CBD5E1",
+                "bottom": bottom_border,
+                "bottom_color": bottom_color,
                 "valign": "vcenter",
                 "align": align,
             }
@@ -937,42 +949,76 @@ def build_formatted_excel(
                 props["num_format"] = num_fmt
             return wb.add_format(props)
 
-        # Row style palettes (Grand Total, Even White, Odd Zebra)
         styles = {}
-        for tag, bg, is_b, tc in [
-            ("tot", "#DBEAFE", True, "#1E1B4B"),
-            ("even", "#FFFFFF", False, "#0F172A"),
-            ("odd", "#F8FAFC", False, "#0F172A"),
+        for tag, bg, is_b, tc, bb, bc in [
+            ("tot", "#DBEAFE", True, "#1E1B4B", 2, "#2563EB"),
+            ("even", "#FFFFFF", False, "#0F172A", 1, "#CBD5E1"),
+            ("odd", "#F8FAFC", False, "#0F172A", 1, "#CBD5E1"),
         ]:
             styles[tag] = {
-                "text": make_cell_fmt(bg, None, is_b, tc, "left"),
-                "text_bold": make_cell_fmt(bg, None, True, tc, "left"),
-                "int": make_cell_fmt(bg, "#,##0", is_b, tc, "right"),
-                "signed_int": make_cell_fmt(bg, "+#,##0;-#,##0;0", is_b, tc, "right"),
-                "inr": make_cell_fmt(bg, "₹#,##0", is_b, tc, "right"),
-                "signed_inr": make_cell_fmt(bg, "+₹#,##0;-₹#,##0;₹0", is_b, tc, "right"),
-                "dec": make_cell_fmt(bg, "₹#,##0.00", is_b, tc, "right"),
-                "signed_dec": make_cell_fmt(bg, "+₹#,##0.00;-₹#,##0.00;₹0.00", is_b, tc, "right"),
-                "pct": make_cell_fmt(bg, "0.0%", is_b, tc, "right"),
-                "signed_pct": make_cell_fmt(bg, "+0.0%;-0.0%;0.0%", is_b, tc, "right"),
+                "text": make_cell_fmt(bg, None, is_b, tc, "left", bb, bc),
+                "text_bold": make_cell_fmt(bg, None, True, tc, "left", bb, bc),
+                "int": make_cell_fmt(bg, "#,##0", is_b, tc, "right", bb, bc),
+                "signed_int": make_cell_fmt(bg, "+#,##0;-#,##0;0", is_b, tc, "right", bb, bc),
+                "inr": make_cell_fmt(bg, "₹#,##0", is_b, tc, "right", bb, bc),
+                "signed_inr": make_cell_fmt(bg, "+₹#,##0;-₹#,##0;₹0", is_b, tc, "right", bb, bc),
+                "dec": make_cell_fmt(bg, "₹#,##0.00", is_b, tc, "right", bb, bc),
+                "signed_dec": make_cell_fmt(bg, "+₹#,##0.00;-₹#,##0.00;₹0.00", is_b, tc, "right", bb, bc),
+                "pct": make_cell_fmt(bg, "0.0%", is_b, tc, "right", bb, bc),
+                "signed_pct": make_cell_fmt(bg, "+0.0%;-0.0%;0.0%", is_b, tc, "right", bb, bc),
             }
 
-        fmt_cond_red = wb.add_format({"font_name": font_name, "bg_color": "#FEE2E2", "font_color": "#B91C1C", "bold": True})
-        fmt_cond_green = wb.add_format({"font_name": font_name, "bg_color": "#DCFCE7", "font_color": "#15803D", "bold": True})
+        fmt_cond_red = wb.add_format(
+            {"font_name": font_name, "bg_color": "#FEE2E2", "font_color": "#B91C1C", "bold": True}
+        )
+        fmt_cond_green = wb.add_format(
+            {"font_name": font_name, "bg_color": "#DCFCE7", "font_color": "#15803D", "bold": True}
+        )
 
-        def write_executive_table(ws, df_view: pd.DataFrame, start_row: int, title: str, subtitle: str, freeze_col: int = 1):
+        def get_col_style(tag: str, col_name: str):
+            if col_name in ("Cost Diff (%)", "Util Diff (%)"):
+                return styles[tag]["signed_pct"]
+            if "%" in col_name:
+                return styles[tag]["pct"]
+            if col_name == "Cost/KG Diff":
+                return styles[tag]["signed_dec"]
+            if "Cost/KG" in col_name:
+                return styles[tag]["dec"]
+            if col_name == "Cost Diff (₹)":
+                return styles[tag]["signed_inr"]
+            if "Cost ₹" in col_name or col_name == "Per-Trip Cost (₹)":
+                return styles[tag]["inr"]
+            if col_name in ("Trips Diff", "Weight Diff (KG)"):
+                return styles[tag]["signed_int"]
+            if any(k in col_name for k in ["Trips", "KG", "Cost ↑", "Cost ↓", "Capacity"]):
+                return styles[tag]["int"]
+            if col_name in ("Route Pair", "LH Type", "Direction"):
+                return styles[tag]["text_bold"]
+            return styles[tag]["text"]
+
+        def write_dynamic_summary_sheet(
+            ws,
+            df_view: pd.DataFrame,
+            title_text: str,
+            freeze_col: int = 1,
+        ):
+            """
+            Row 1 (idx 0): Title & Scope bar
+            Row 2 (idx 1): GRAND TOTAL (dynamic =SUBTOTAL(9, ...) + live Excel formulas!)
+            Row 3 (idx 2): Headers (AutoFilter enabled on Row 3..LastRow)
+            Row 4+ (idx 3+): Data rows
+            """
             ws.hide_gridlines(2)
             ws.set_landscape()
             ws.fit_to_pages(1, 0)
 
-            ws.write(start_row, 0, title, fmt_title)
-            ws.set_row(start_row, 24)
-            ws.write(start_row + 1, 0, subtitle, fmt_subtitle)
-            ws.set_row(start_row + 1, 18)
+            num_cols = max(len(df_view.columns), 1)
+            ws.merge_range(0, 0, 0, num_cols - 1, title_text, fmt_title)
+            ws.set_row(0, 24)
 
-            hdr_row = start_row + 3
             if df_view.empty:
-                ws.write(hdr_row, 0, "No data available.", styles["even"]["text"])
+                ws.write(1, 0, "GRAND TOTAL", styles["tot"]["text_bold"])
+                ws.write(2, 0, "No data available.", styles["even"]["text"])
                 return
 
             df_prep = df_view.copy()
@@ -980,148 +1026,197 @@ def build_formatted_excel(
                 if "%" in col:
                     df_prep[col] = pd.to_numeric(df_prep[col], errors="coerce").fillna(0.0) / 100.0
 
-            for c_idx, col_name in enumerate(df_prep.columns):
-                ws.write(hdr_row, c_idx, col_name, fmt_header)
-            ws.set_row(hdr_row, 30)
+            cols = list(df_prep.columns)
+            col_to_letter = {c: xl_col_to_name(i) for i, c in enumerate(cols)}
 
-            first_col = df_prep.columns[0]
+            # Row 3 (idx 2): Header Row
+            for c_idx, col_name in enumerate(cols):
+                ws.write(2, c_idx, col_name, fmt_header)
+            ws.set_row(2, 30)
+
+            # Row 4+ (idx 3+): Data Rows
+            data_first_excel_row = 4
+            data_last_excel_row = 3 + len(df_prep)
+
             for r_offset, (_, row) in enumerate(df_prep.iterrows()):
-                r_idx = hdr_row + 1 + r_offset
-                is_total = str(row[first_col]).upper() == "GRAND TOTAL"
-                tag = "tot" if is_total else ("odd" if r_offset % 2 == 1 else "even")
-                ws.set_row(r_idx, 24 if is_total else 21)
-
-                for c_idx, col_name in enumerate(df_prep.columns):
+                r_idx = 3 + r_offset
+                tag = "odd" if r_offset % 2 == 1 else "even"
+                ws.set_row(r_idx, 21)
+                for c_idx, col_name in enumerate(cols):
                     val = row[col_name]
                     if pd.isna(val):
                         val = ""
+                    ws.write(r_idx, c_idx, val, get_col_style(tag, col_name))
 
-                    if col_name in ("Cost Diff (%)", "Util Diff (%)"):
-                        fmt = styles[tag]["signed_pct"]
-                    elif "%" in col_name:
-                        fmt = styles[tag]["pct"]
-                    elif col_name == "Cost/KG Diff":
-                        fmt = styles[tag]["signed_dec"]
-                    elif "Cost/KG" in col_name:
-                        fmt = styles[tag]["dec"]
-                    elif col_name == "Cost Diff (₹)":
-                        fmt = styles[tag]["signed_inr"]
-                    elif "Cost ₹" in col_name or col_name == "Per-Trip Cost (₹)":
-                        fmt = styles[tag]["inr"]
-                    elif col_name in ("Trips Diff", "Weight Diff (KG)"):
-                        fmt = styles[tag]["signed_int"]
-                    elif any(k in col_name for k in ["Trips", "KG", "Cost ↑", "Cost ↓", "Capacity"]):
-                        fmt = styles[tag]["int"]
-                    elif col_name in ("Route Pair", "LH Type", "Direction"):
-                        fmt = styles[tag]["text_bold"]
-                    else:
-                        fmt = styles[tag]["text"]
+            # Row 2 (idx 1): DYNAMIC GRAND TOTAL USING =SUBTOTAL(9, ...)
+            ws.set_row(1, 25)
+            c_bt = col_to_letter.get(f"Trips ({base_month})")
+            c_ct = col_to_letter.get(f"Trips ({compare_month})")
+            c_bc = col_to_letter.get(f"Cost ₹ ({base_month})")
+            c_cc = col_to_letter.get(f"Cost ₹ ({compare_month})")
+            c_cd = col_to_letter.get("Cost Diff (₹)")
+            c_bcap = col_to_letter.get(f"Capacity KG ({base_month})")
+            c_ccap = col_to_letter.get(f"Capacity KG ({compare_month})")
+            c_bwt = col_to_letter.get(f"Weight KG ({base_month})")
+            c_cwt = col_to_letter.get(f"Weight KG ({compare_month})")
+            c_bu = col_to_letter.get(f"Util % ({base_month})")
+            c_cu = col_to_letter.get(f"Util % ({compare_month})")
+            c_bck = col_to_letter.get(f"Cost/KG ({base_month})")
+            c_cck = col_to_letter.get(f"Cost/KG ({compare_month})")
 
-                    ws.write(r_idx, c_idx, val, fmt)
+            additive_cols = {
+                f"Trips ({base_month})",
+                f"Trips ({compare_month})",
+                f"Cost ₹ ({base_month})",
+                f"Cost ₹ ({compare_month})",
+                f"Capacity KG ({base_month})",
+                f"Capacity KG ({compare_month})",
+                f"Weight KG ({base_month})",
+                f"Weight KG ({compare_month})",
+                "Trips ↑",
+                "Trips ↓",
+                "Cost ↑",
+                "Cost ↓",
+            }
 
-            last_row = hdr_row + len(df_prep)
-            data_start = hdr_row + 2 if str(df_prep.iloc[0][first_col]).upper() == "GRAND TOTAL" else hdr_row + 1
+            for c_idx, col_name in enumerate(cols):
+                L = col_to_letter[col_name]
+                tot_fmt = get_col_style("tot", col_name)
 
-            # Soft-Red / Soft-Green conditional highlighting
-            if last_row >= data_start:
-                for c_idx, col_name in enumerate(df_prep.columns):
+                if c_idx == 0:
+                    ws.write(1, c_idx, "GRAND TOTAL", styles["tot"]["text_bold"])
+                elif col_name == "Route":
+                    ws.write_formula(
+                        1,
+                        c_idx,
+                        f'=SUBTOTAL(3,{L}{data_first_excel_row}:{L}{data_last_excel_row})&" Visible"',
+                        styles["tot"]["text_bold"],
+                    )
+                elif col_name in additive_cols:
+                    ws.write_formula(
+                        1,
+                        c_idx,
+                        f"=SUBTOTAL(9,{L}{data_first_excel_row}:{L}{data_last_excel_row})",
+                        tot_fmt,
+                    )
+                elif col_name == "Trips Diff" and c_bt and c_ct:
+                    ws.write_formula(1, c_idx, f"={c_ct}2-{c_bt}2", tot_fmt)
+                elif col_name == "Cost Diff (₹)" and c_bc and c_cc:
+                    ws.write_formula(1, c_idx, f"={c_cc}2-{c_bc}2", tot_fmt)
+                elif col_name == "Cost Diff (%)" and c_cd and c_bc:
+                    ws.write_formula(1, c_idx, f"=IFERROR({c_cd}2/{c_bc}2,0)", tot_fmt)
+                elif col_name == "Weight Diff (KG)" and c_bwt and c_cwt:
+                    ws.write_formula(1, c_idx, f"={c_cwt}2-{c_bwt}2", tot_fmt)
+                elif col_name == f"Util % ({base_month})" and c_bwt and c_bcap:
+                    ws.write_formula(1, c_idx, f"=IFERROR({c_bwt}2/{c_bcap}2,0)", tot_fmt)
+                elif col_name == f"Util % ({compare_month})" and c_cwt and c_ccap:
+                    ws.write_formula(1, c_idx, f"=IFERROR({c_cwt}2/{c_ccap}2,0)", tot_fmt)
+                elif col_name == "Util Diff (%)" and c_bu and c_cu:
+                    ws.write_formula(1, c_idx, f"={c_cu}2-{c_bu}2", tot_fmt)
+                elif col_name == f"Cost/KG ({base_month})" and c_bc and c_bwt:
+                    ws.write_formula(1, c_idx, f"=IFERROR({c_bc}2/{c_bwt}2,0)", tot_fmt)
+                elif col_name == f"Cost/KG ({compare_month})" and c_cc and c_cwt:
+                    ws.write_formula(1, c_idx, f"=IFERROR({c_cc}2/{c_cwt}2,0)", tot_fmt)
+                elif col_name == "Cost/KG Diff" and c_bck and c_cck:
+                    ws.write_formula(1, c_idx, f"={c_cck}2-{c_bck}2", tot_fmt)
+                else:
+                    ws.write(1, c_idx, "", styles["tot"]["text"])
+
+            # Conditional formatting on Data Rows (Row 4..LastRow)
+            last_row_idx = 2 + len(df_prep)
+            if last_row_idx >= 3:
+                for c_idx, col_name in enumerate(cols):
                     if col_name in ("Cost Diff (₹)", "Cost Diff (%)", "Cost/KG Diff"):
-                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": ">", "value": 0, "format": fmt_cond_red})
-                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": "<", "value": 0, "format": fmt_cond_green})
+                        ws.conditional_format(
+                            3, c_idx, last_row_idx, c_idx,
+                            {"type": "cell", "criteria": ">", "value": 0, "format": fmt_cond_red},
+                        )
+                        ws.conditional_format(
+                            3, c_idx, last_row_idx, c_idx,
+                            {"type": "cell", "criteria": "<", "value": 0, "format": fmt_cond_green},
+                        )
                     elif col_name in ("Util Diff (%)", "Weight Diff (KG)"):
-                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": "<", "value": 0, "format": fmt_cond_red})
-                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": ">", "value": 0, "format": fmt_cond_green})
+                        ws.conditional_format(
+                            3, c_idx, last_row_idx, c_idx,
+                            {"type": "cell", "criteria": "<", "value": 0, "format": fmt_cond_red},
+                        )
+                        ws.conditional_format(
+                            3, c_idx, last_row_idx, c_idx,
+                            {"type": "cell", "criteria": ">", "value": 0, "format": fmt_cond_green},
+                        )
                     elif col_name.startswith("Util %"):
-                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": "between", "minimum": 0.0001, "maximum": 0.5999, "format": fmt_cond_red})
-                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": ">=", "value": 0.60, "format": fmt_cond_green})
+                        ws.conditional_format(
+                            3, c_idx, last_row_idx, c_idx,
+                            {"type": "cell", "criteria": "between", "minimum": 0.0001, "maximum": 0.5999, "format": fmt_cond_red},
+                        )
+                        ws.conditional_format(
+                            3, c_idx, last_row_idx, c_idx,
+                            {"type": "cell", "criteria": ">=", "value": 0.60, "format": fmt_cond_green},
+                        )
 
-            ws.autofilter(hdr_row, 0, last_row, len(df_prep.columns) - 1)
-            ws.freeze_panes(hdr_row + 1, freeze_col)
+            # AutoFilter on Row 3 (Header) -> Row 2 (GRAND TOTAL) stays visible & recalculates live!
+            ws.autofilter(2, 0, last_row_idx, num_cols - 1)
+            ws.freeze_panes(3, freeze_col)
 
-            for c_idx, col_name in enumerate(df_prep.columns):
+            for c_idx, col_name in enumerate(cols):
                 sample_max = int(df_prep[col_name].astype(str).str.len().quantile(0.95)) if len(df_prep) else 0
-                width = min(max(len(str(col_name)) + 4, sample_max + 4, 13), 46 if col_name == "Route" else 28)
+                width = min(max(len(str(col_name)) + 4, sample_max + 4, 13), 46 if col_name == "Route" else 26)
                 ws.set_column(c_idx, c_idx, width)
+
+        scope_str = "All Unfiltered Data" if export_all_flag else "Active Filtered View"
+        lh_str = ", ".join(active_lh) if active_lh else "All LH"
+        meta_suffix = f" | Scope: {scope_str} | LH: {lh_str} | Sorted: {sort_label} | Exported: {datetime.now().strftime('%d-%b-%Y %I:%M %p')}"
 
         # SHEET 1: LH Summary
         ws1 = wb.add_worksheet("LH Summary")
-        ws1.hide_gridlines(2)
-        ws1.write(0, 0, f"{section_label} Cost Comparison — {base_month} vs {compare_month}", fmt_title)
-        ws1.set_row(0, 24)
-
-        scope_str = "ALL UNFILTERED DATA" if export_all_flag else "ACTIVE FILTERED VIEW"
-        lh_str = ", ".join(active_lh) if active_lh else "All LH Types"
-        rt_str = "All Route Pairs" if not active_routes else (f"{len(active_routes)} Selected Routes" if len(active_routes) > 5 else ", ".join(active_routes))
-
-        banner_rows = [
-            ("Report Type", section_label),
-            ("Comparison Period", f"{base_month} (Base) vs {compare_month} (Compare)"),
-            ("Export Scope", scope_str),
-            ("Active Sort Order", sort_label),
-            ("Line-Haul Filter", lh_str),
-            ("Route Filter", rt_str),
-            ("Exported On", datetime.now().strftime("%d-%b-%Y %I:%M %p")),
-        ]
-        for idx, (k, v) in enumerate(banner_rows, start=2):
-            ws1.write(idx, 0, k, fmt_banner_lbl)
-            ws1.merge_range(idx, 1, idx, 5, v, fmt_banner_val)
-            ws1.set_row(idx, 20)
-
         lh_view = prepare_display_dataframe(
-            lh_summary,
+            lh_summary_data,
             base_month,
             compare_month,
             id_cols=["LH_Type"],
             extra_cols=["Trips_Incr_Routes", "Trips_Decr_Routes", "Cost_Incr_Routes", "Cost_Decr_Routes"],
             compact_mode=False,
         )
-        write_executive_table(
+        write_dynamic_summary_sheet(
             ws1,
             lh_view,
-            start_row=10,
-            title=f"{section_label} — Line-Haul Type Comparison",
-            subtitle="Grand Total pinned at top • Red = Cost Increase / Util < 60% • Green = Savings / Util ≥ 60%",
+            title_text=f"{section_label} — Line-Haul Type Comparison ({base_month} vs {compare_month}){meta_suffix}",
             freeze_col=1,
         )
-        ws1.set_column(0, 0, 22)
 
         # SHEET 2: Route Comparison (Exact Streamlit Sort & Columns with Route as 2nd col)
         ws2 = wb.add_worksheet("Route Comparison")
         route_view = prepare_display_dataframe(
-            route_summary_sorted,
+            route_summary_data,
             base_month,
             compare_month,
             id_cols=["Route_Pair", "Route"],
-            compact_mode=compact_mode,
+            compact_mode=False,
         )
-        write_executive_table(
+        write_dynamic_summary_sheet(
             ws2,
             route_view,
-            start_row=0,
-            title=f"{section_label} — Route Pair Comparison ({base_month} vs {compare_month})",
-            subtitle=f"Sorted by: {sort_label} • Exact Streamlit column sequence",
+            title_text=f"{section_label} — Route Pair Comparison ({base_month} vs {compare_month}){meta_suffix}",
             freeze_col=2,
         )
 
-        # SHEET 3: Direction Breakdown (UP/DOWN in exact same Route Pair sequence)
+        # SHEET 3: Direction Breakdown (UP/DOWN in exact same Route Pair order)
         ws3 = wb.add_worksheet("Direction Breakdown")
         dir_view = prepare_display_dataframe(
-            direction_summary_sorted,
+            direction_summary_data,
             base_month,
             compare_month,
             id_cols=["Route_Pair", "Direction", "Route"],
-            compact_mode=compact_mode,
+            compact_mode=False,
         )
-        write_executive_table(
+        write_dynamic_summary_sheet(
             ws3,
             dir_view,
-            start_row=0,
-            title=f"{section_label} — UP / DOWN Direction Breakdown ({base_month} vs {compare_month})",
-            subtitle=f"Matched to Route Comparison sort order ({sort_label})",
+            title_text=f"{section_label} — UP / DOWN Direction Breakdown ({base_month} vs {compare_month}){meta_suffix}",
             freeze_col=3,
         )
 
-        # SHEET 4: Filtered Raw Data
+        # SHEET 4: Filtered Raw Data (Row 1 = Title | Row 2 = Dynamic SUBTOTAL | Row 3 = Header | Row 4+ = Raw Rows)
         ws4 = wb.add_worksheet("Filtered Raw Data")
         ws4.hide_gridlines(2)
         raw_clean = raw_export_df.drop(
@@ -1133,34 +1228,74 @@ def build_formatted_excel(
             raw_clean = raw_clean.sort_values(sort_keys, kind="mergesort")
         raw_clean = order_dataframe_columns(raw_clean)
 
-        for c_idx, col_name in enumerate(raw_clean.columns):
-            ws4.write(0, c_idx, col_name, fmt_header)
-        ws4.set_row(0, 26)
-        ws4.freeze_panes(1, 3)
+        raw_cols = list(raw_clean.columns)
+        raw_num_cols = max(len(raw_cols), 1)
+        ws4.merge_range(
+            0, 0, 0, raw_num_cols - 1,
+            f"{section_label} — Filtered Raw Data ({base_month} vs {compare_month}){meta_suffix}",
+            fmt_title,
+        )
+        ws4.set_row(0, 24)
 
-        col_names = list(raw_clean.columns)
+        for c_idx, col_name in enumerate(raw_cols):
+            ws4.write(2, c_idx, col_name, fmt_header)
+        ws4.set_row(2, 26)
+
+        raw_first_row = 4
+        raw_last_row = 3 + len(raw_clean)
+        raw_col_map = {c: xl_col_to_name(i) for i, c in enumerate(raw_cols)}
+
+        # Row 2: Dynamic SUBTOTAL Grand Total on Raw Data
+        ws4.set_row(1, 24)
+        c_cost = raw_col_map.get("Trip_Cost")
+        c_cap = raw_col_map.get("Vehicle_Capacity_KG")
+        c_wt = raw_col_map.get("Carried_Weight_KG")
+
+        for c_idx, col_name in enumerate(raw_cols):
+            L = raw_col_map[col_name]
+            if c_idx == 0:
+                ws4.write(1, c_idx, "GRAND TOTAL", styles["tot"]["text_bold"])
+            elif c_idx == 1 and len(raw_clean) > 0:
+                ws4.write_formula(
+                    1, c_idx,
+                    f'=SUBTOTAL(3,{L}{raw_first_row}:{L}{raw_last_row})&" Trips"',
+                    styles["tot"]["text_bold"],
+                )
+            elif col_name in ("Trip_Cost", "TripCost_Raw") and len(raw_clean) > 0:
+                ws4.write_formula(1, c_idx, f"=SUBTOTAL(9,{L}{raw_first_row}:{L}{raw_last_row})", styles["tot"]["inr"])
+            elif col_name in ("Vehicle_Capacity_KG", "Carried_Weight_KG", "VehicleCapacity_Raw", "CarriedWeight_Raw") and len(raw_clean) > 0:
+                ws4.write_formula(1, c_idx, f"=SUBTOTAL(9,{L}{raw_first_row}:{L}{raw_last_row})", styles["tot"]["int"])
+            elif col_name == "Utilization_%" and c_wt and c_cap and len(raw_clean) > 0:
+                ws4.write_formula(1, c_idx, f"=IFERROR({c_wt}2/{c_cap}2*100,0)", styles["tot"]["int"])
+            elif col_name == "Cost_per_KG" and c_cost and c_wt and len(raw_clean) > 0:
+                ws4.write_formula(1, c_idx, f"=IFERROR({c_cost}2/{c_wt}2,0)", styles["tot"]["dec"])
+            else:
+                ws4.write(1, c_idx, "", styles["tot"]["text"])
+
+        # Row 4+: Raw Data Rows
         records = raw_clean.to_numpy()
-        for r_idx, row_vals in enumerate(records, start=1):
-            tag = "odd" if r_idx % 2 == 0 else "even"
+        for r_offset, row_vals in enumerate(records):
+            r_idx = 3 + r_offset
+            tag = "odd" if r_offset % 2 == 1 else "even"
             for c_idx, val in enumerate(row_vals):
                 if pd.isna(val):
                     val = ""
-                cn = col_names[c_idx]
+                cn = raw_cols[c_idx]
                 if cn in ("Trip_Cost", "TripCost_Raw"):
                     f = styles[tag]["inr"]
                 elif cn == "Cost_per_KG":
                     f = styles[tag]["dec"]
-                elif cn == "Utilization_%":
-                    f = styles[tag]["int"]
-                elif cn in ("Vehicle_Capacity_KG", "Carried_Weight_KG", "VehicleCapacity_Raw", "CarriedWeight_Raw"):
+                elif cn in ("Utilization_%", "Vehicle_Capacity_KG", "Carried_Weight_KG", "VehicleCapacity_Raw", "CarriedWeight_Raw"):
                     f = styles[tag]["int"]
                 else:
                     f = styles[tag]["text"]
                 ws4.write(r_idx, c_idx, val, f)
 
         if len(raw_clean) > 0:
-            ws4.autofilter(0, 0, len(raw_clean), len(col_names) - 1)
-        for c_idx, col_name in enumerate(col_names):
+            ws4.autofilter(2, 0, 2 + len(raw_clean), raw_num_cols - 1)
+        ws4.freeze_panes(3, 3)
+
+        for c_idx, col_name in enumerate(raw_cols):
             ws4.set_column(c_idx, c_idx, min(max(len(col_name) + 4, 14), 30))
 
     return output.getvalue()
@@ -1235,7 +1370,6 @@ def extract_cell_edits(
 ) -> Dict[int, Dict[str, object]]:
     row_updates: Dict[int, Dict[str, object]] = {}
 
-    # 1) Streamlit native widget edited_rows dict
     if isinstance(edited_rows_dict, dict):
         for pos_key, changes in edited_rows_dict.items():
             try:
@@ -1248,7 +1382,6 @@ def extract_cell_edits(
                     if col in editable_cols:
                         row_updates.setdefault(rid, {})[col] = val
 
-    # 2) Direct DataFrame diff fallback (aligned by position)
     for pos_idx in range(min(len(orig_df), len(edited_df), len(row_ids_list))):
         rid = int(row_ids_list[pos_idx])
         for col in editable_cols:
@@ -1292,7 +1425,7 @@ def apply_bulk_edit(
                 nxt = float(val_num)
             elif mode == "Add / Subtract (+/-)":
                 nxt = max(0.0, curr + float(val_num))
-            else:  # Percentage Change (%)
+            else:
                 nxt = max(0.0, curr * (1.0 + float(val_num) / 100.0))
             row_updates[rid] = {col_name: round(nxt, 2)}
     else:
@@ -1764,7 +1897,6 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
             help="Unchecked = exports exact filtered view (including quick chip & live edits).",
         )
 
-    # Apply Quick Chip filter + Sort Order (shared identically with Excel export!)
     route_view_df = route_summary_raw.copy()
     if quick_chip == "🔴 Cost ↑":
         route_view_df = route_view_df[route_view_df["Cost_Diff"] > 0]
@@ -1788,7 +1920,6 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
 
     ordered_pairs_for_sync = route_view_df["Route_Pair"].tolist()
 
-    # Sync Direction Breakdown order to exact Route Pair order
     pair_rank = {p: i for i, p in enumerate(ordered_pairs_for_sync)}
     dir_view_df = direction_summary_raw[
         direction_summary_raw["Route_Pair"].isin(ordered_pairs_for_sync)
@@ -1800,21 +1931,18 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
     with ctrl5:
         if export_all:
             xl_raw_df = master_df
-            xl_lh = add_top_grand_total(
-                run_comparison_query(master_df, base_month, compare_month, ["LH_Type"]), "LH_Type"
-            )
-            xl_rt_base = run_comparison_query(
+            xl_lh_data = run_comparison_query(master_df, base_month, compare_month, ["LH_Type"])
+            xl_rt_data = run_comparison_query(
                 master_df, base_month, compare_month, ["Route_Pair"], include_routes=True
             )
-            xl_rt = add_top_grand_total(xl_rt_base, "Route_Pair")
-            xl_dir = run_comparison_query(
+            xl_dir_data = run_comparison_query(
                 master_df, base_month, compare_month, ["Route_Pair", "Direction"], include_routes=True
             )
         else:
             xl_raw_df = filtered_df[filtered_df["Route_Pair"].isin(ordered_pairs_for_sync)].copy()
-            xl_lh = add_top_grand_total(lh_summary_raw, "LH_Type")
-            xl_rt = add_top_grand_total(route_view_df, "Route_Pair")
-            xl_dir = dir_view_df
+            xl_lh_data = lh_summary_raw
+            xl_rt_data = route_view_df
+            xl_dir_data = dir_view_df
 
         safe_b = base_month.replace(" ", "")
         safe_c = compare_month.replace(" ", "")
@@ -1822,9 +1950,9 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
         dl_filename = f"{section_label}_{safe_b}_vs_{safe_c}_{scope_tag}.xlsx"
 
         excel_bytes = build_formatted_excel(
-            lh_summary=xl_lh,
-            route_summary_sorted=xl_rt,
-            direction_summary_sorted=xl_dir,
+            lh_summary_data=xl_lh_data,
+            route_summary_data=xl_rt_data,
+            direction_summary_data=xl_dir_data,
             raw_export_df=xl_raw_df,
             base_month=base_month,
             compare_month=compare_month,
@@ -1833,7 +1961,6 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
             export_all_flag=export_all,
             section_label=section_label,
             sort_label=sort_option,
-            compact_mode=compact_mode,
         )
         st.download_button(
             label=f"📥 Download {section_label} Excel",
@@ -1981,9 +2108,10 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
                         ["Direction", "Vehicle_Capacity_KG", "Unit_Trip_Cost"],
                     )
                     if not slab_summary.empty:
+                        slab_with_tot = add_top_grand_total(slab_summary, "Direction")
                         st.dataframe(
                             style_comparison_table(
-                                slab_summary,
+                                slab_with_tot,
                                 base_month,
                                 compare_month,
                                 id_cols=["Direction", "Vehicle_Capacity_KG", "Unit_Trip_Cost"],
@@ -1996,7 +2124,6 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
                     # 3. Raw Trips + Mini Filter + Bulk Edit + Live Cell Edit
                     st.markdown(f"**3. Raw Trips for {pair} ({len(pair_raw_all):,} total rows) — Filter, Bulk Edit & Live Cell Edit**")
 
-                    # Mini filter inside this Route Pair for easy Bulk Edit targeting
                     mf1, mf2, mf3, mf4 = st.columns([1.1, 1.3, 1.5, 1.3])
                     with mf1:
                         raw_m_opts = ["All Months"] + sorted(pair_raw_all["Month"].dropna().unique().tolist())
@@ -2064,7 +2191,6 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
                         },
                     )
 
-                    # Detect selected rows & pending single-cell edits
                     selected_mask = edited_df["Select"].fillna(False).astype(bool).tolist()
                     selected_rids = [row_ids_list[i] for i, flag in enumerate(selected_mask) if flag]
 
@@ -2077,7 +2203,6 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
                         editable_cols=editable_cols,
                     )
 
-                    # Action Row for Single/Multi Cell Edits
                     ac1, ac2 = st.columns([1.8, 3.2])
                     with ac1:
                         apply_cell_btn = st.button(
@@ -2108,7 +2233,7 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
                             )
                             st.rerun()
 
-                    # ⚡ BULK EDIT PANEL (UPDATE ENTIRE COLUMN FOR SELECTED OR VISIBLE FILTERED ROWS)
+                    # ⚡ BULK EDIT PANEL
                     st.markdown('<div class="bulk-box">', unsafe_allow_html=True)
                     st.markdown("**⚡ Bulk Edit (Update Full Column at Once)**")
                     bk1, bk2, bk3, bk4, bk5 = st.columns([1.5, 1.4, 1.3, 1.3, 1.4])
@@ -2190,7 +2315,7 @@ st.markdown(
     """
     <div class="app-header">
         <div class="app-title">🚚 Route & Line-Haul Cost Comparison</div>
-        <div class="app-subtitle">Contractual & Market Monthly Comparison • Route Pairing (UP/DOWN) • Live Cell & Bulk Editing • Executive Excel Export</div>
+        <div class="app-subtitle">Contractual & Market Monthly Comparison • Route Pairing (UP/DOWN) • Live Cell & Bulk Editing • Dynamic SUBTOTAL Excel Export</div>
     </div>
     """,
     unsafe_allow_html=True,
