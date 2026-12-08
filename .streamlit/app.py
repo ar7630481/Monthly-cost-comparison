@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 import streamlit as st
 
 # ==============================================================================
-# PAGE CONFIGURATION & LIGHT THEME CSS
+# PAGE CONFIGURATION & MODERN LIGHT UI CSS
 # ==============================================================================
 st.set_page_config(
     page_title="Contractual & Market Cost Comparison",
@@ -23,103 +23,122 @@ st.set_page_config(
 CUSTOM_CSS = """
 <style>
     .block-container {
-        padding-top: 1.0rem;
+        padding-top: 0.9rem;
         padding-bottom: 2rem;
-        max-width: 98%;
+        max-width: 98.5%;
     }
     .app-header {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-radius: 10px;
-        padding: 14px 18px;
-        margin-bottom: 10px;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+        background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+        border-radius: 12px;
+        padding: 15px 22px;
+        margin-bottom: 12px;
+        color: #FFFFFF;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
     }
     .app-title {
         font-size: 1.35rem;
         font-weight: 700;
-        color: #0F172A;
+        color: #FFFFFF;
         margin: 0;
+        letter-spacing: -0.01em;
     }
     .app-subtitle {
-        font-size: 0.85rem;
-        color: #475569;
-        margin: 2px 0 0 0;
+        font-size: 0.84rem;
+        color: #CBD5E1;
+        margin: 3px 0 0 0;
     }
     .kpi-card {
         background: #FFFFFF;
         border: 1px solid #E2E8F0;
+        border-top: 4px solid #2563EB;
         border-radius: 10px;
         padding: 12px 14px;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
         height: 100%;
     }
+    .kpi-card-red { border-top-color: #DC2626; }
+    .kpi-card-green { border-top-color: #16A34A; }
+    .kpi-card-slate { border-top-color: #475569; }
     .kpi-label {
-        font-size: 0.76rem;
-        font-weight: 600;
+        font-size: 0.72rem;
+        font-weight: 700;
         color: #64748B;
         text-transform: uppercase;
-        letter-spacing: 0.03em;
+        letter-spacing: 0.04em;
         margin-bottom: 4px;
     }
     .kpi-value {
-        font-size: 1.28rem;
-        font-weight: 700;
+        font-size: 1.3rem;
+        font-weight: 800;
         color: #0F172A;
         line-height: 1.2;
     }
     .kpi-sub {
-        font-size: 0.78rem;
+        font-size: 0.77rem;
         color: #475569;
-        margin-top: 4px;
+        margin-top: 5px;
+        line-height: 1.45;
     }
-    .delta-pos-bad {
-        color: #DC2626;
+    .pill-bad {
+        display: inline-block;
+        background: #FEE2E2;
+        color: #B91C1C;
         font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-size: 0.75rem;
     }
-    .delta-neg-good {
+    .pill-good {
+        display: inline-block;
+        background: #DCFCE7;
         color: #15803D;
         font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-size: 0.75rem;
     }
-    .delta-neutral {
-        color: #475569;
+    .pill-neutral {
+        display: inline-block;
+        background: #F1F5F9;
+        color: #334155;
         font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 5px;
+        font-size: 0.75rem;
     }
     .check-bar {
         background: #FFFFFF;
         border: 1px solid #CBD5E1;
         border-left: 5px solid #16A34A;
         border-radius: 8px;
-        padding: 10px 14px;
+        padding: 9px 14px;
         margin-bottom: 12px;
-        font-size: 0.84rem;
+        font-size: 0.83rem;
         color: #0F172A;
     }
     .check-bar-warn {
         border-left-color: #DC2626;
         background: #FEF2F2;
     }
-    .highlights-box {
-        background: #FFFFFF;
-        border: 1px solid #E2E8F0;
-        border-left: 4px solid #2563EB;
-        border-radius: 8px;
-        padding: 12px 16px;
-        margin-bottom: 14px;
-    }
     .section-title {
         font-size: 1.05rem;
         font-weight: 700;
         color: #0F172A;
-        margin: 12px 0 6px 0;
+        margin: 10px 0 6px 0;
+    }
+    .bulk-box {
+        background: #F8FAFC;
+        border: 1px dashed #94A3B8;
+        border-radius: 8px;
+        padding: 10px 12px 4px 12px;
+        margin-bottom: 10px;
     }
     div[data-testid="stExpander"] {
         background: #FFFFFF;
         border: 1px solid #E2E8F0;
-        border-radius: 8px;
+        border-radius: 9px;
         margin-bottom: 8px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
     }
 </style>
 """
@@ -172,17 +191,35 @@ PREFERRED_BACK_ORDER = [
 
 INTERNAL_HIDDEN_COLS = ["_row_id", "_month_sort"]
 
+NUMERIC_CORE_COLS = {
+    "Trip_Cost",
+    "Vehicle_Capacity_KG",
+    "Carried_Weight_KG",
+    "TripCost_Raw",
+    "VehicleCapacity_Raw",
+    "CarriedWeight_Raw",
+}
+
+BULK_EDITABLE_COLS = [
+    "Trip_Cost",
+    "Vehicle_Capacity_KG",
+    "Carried_Weight_KG",
+    "Route_Validation",
+    "LH_Type",
+    "Vendor_Name",
+    "Vehicle_No",
+    "Month",
+]
+
 
 # ==============================================================================
-# HELPER FUNCTIONS: PARSING, CLEANING & ROUTE PAIRING
+# HELPER FUNCTIONS: CLEANING, ROUTE PAIRING & DERIVED METRICS
 # ==============================================================================
 def normalize_header(col_name: str) -> str:
-    """Collapse repeated whitespace and strip for reliable header matching."""
     return re.sub(r"\s+", " ", str(col_name).strip()).lower()
 
 
 def clean_numeric_series(series: pd.Series) -> pd.Series:
-    """Safely convert currency/formatted text to float64, replacing blanks/NaNs with 0."""
     if pd.api.types.is_numeric_dtype(series):
         return pd.to_numeric(series, errors="coerce").fillna(0.0).astype("float64")
     cleaned = (
@@ -197,7 +234,6 @@ def clean_numeric_series(series: pd.Series) -> pd.Series:
 
 
 def extract_month_from_filename(filename: str) -> Tuple[str, int]:
-    """Fallback month parser from uploaded filename (e.g. 'Market Cost Nov 2026.xlsx')."""
     match = re.search(
         r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\s_-]*(20\d{2})",
         filename,
@@ -215,13 +251,6 @@ def extract_month_from_filename(filename: str) -> Tuple[str, int]:
 
 
 def parse_route_pair_and_direction(route_series: pd.Series) -> Tuple[pd.Series, pd.Series]:
-    """
-    Group multi-stop routes into alphabetical Route Pairs and UP/DOWN direction.
-    Example:
-      BKLH-JPRBPH-DELAP -> Pair: BKLH-DELAP | Direction: UP (BKLH -> DELAP)
-      DELAP-JPRH-BKLH   -> Pair: BKLH-DELAP | Direction: DOWN (DELAP -> BKLH)
-    Uses unique-value mapping for fast execution on 300k+ rows.
-    """
     cleaned = route_series.fillna("").astype(str).str.strip().str.upper()
     unique_routes = cleaned.unique()
     pair_map: Dict[str, str] = {}
@@ -240,16 +269,12 @@ def parse_route_pair_and_direction(route_series: pd.Series) -> Tuple[pd.Series, 
             start, end = parts[0], parts[-1]
             a, b = sorted([start, end])
             pair_map[r] = f"{a}-{b}"
-            if start == a:
-                dir_map[r] = f"UP ({a} → {b})"
-            else:
-                dir_map[r] = f"DOWN ({b} → {a})"
+            dir_map[r] = f"UP ({a} → {b})" if start == a else f"DOWN ({b} → {a})"
 
     return cleaned.map(pair_map), cleaned.map(dir_map)
 
 
 def compute_derived_metrics(df: pd.DataFrame) -> pd.DataFrame:
-    """Recalculate Route_Pair, Direction, Utilization_%, and Cost_per_KG."""
     df["Route_Validation"] = (
         df["Route_Validation"].fillna("").astype(str).str.strip().str.upper()
     )
@@ -276,7 +301,6 @@ def compute_derived_metrics(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def order_dataframe_columns(df: pd.DataFrame) -> pd.DataFrame:
-    """Place core operational columns in front, extra columns in back, internal hidden last."""
     front = [c for c in FRONT_COLUMNS if c in df.columns]
     back_known = [
         c
@@ -297,7 +321,6 @@ def order_dataframe_columns(df: pd.DataFrame) -> pd.DataFrame:
 # ==============================================================================
 @st.cache_data(show_spinner=False)
 def inspect_excel_sheets(file_bytes: bytes, file_name: str) -> List[str]:
-    """Return all sheet names using calamine (fast) with openpyxl fallback."""
     try:
         xls = pd.ExcelFile(io.BytesIO(file_bytes), engine="calamine")
         return list(xls.sheet_names)
@@ -307,7 +330,6 @@ def inspect_excel_sheets(file_bytes: bytes, file_name: str) -> List[str]:
 
 
 def pick_default_sheet(sheet_names: List[str], section_key: str) -> str:
-    """Auto-select main data sheet (handles 'Line haul', 'Line Hual', 'Market')."""
     if section_key == "market":
         for s in sheet_names:
             if "market" in s.strip().lower():
@@ -323,11 +345,6 @@ def pick_default_sheet(sheet_names: List[str], section_key: str) -> str:
 def read_single_excel_to_parquet(
     file_bytes: bytes, file_name: str, sheet_name: str
 ) -> Tuple[bytes, int]:
-    """
-    Read one .xlsx file once using python-calamine (openpyxl fallback),
-    standardize both Contractual and Market schemas (Sep/Oct/Nov formats),
-    and return compressed Parquet bytes + raw row count.
-    """
     try:
         raw_df = pd.read_excel(
             io.BytesIO(file_bytes), sheet_name=sheet_name, engine="calamine"
@@ -339,12 +356,10 @@ def read_single_excel_to_parquet(
 
     raw_row_count = len(raw_df)
     if raw_row_count == 0:
-        empty_table = pa.Table.from_pandas(pd.DataFrame())
         buf = io.BytesIO()
-        pq.write_table(empty_table, buf, compression="snappy")
+        pq.write_table(pa.Table.from_pandas(pd.DataFrame()), buf, compression="snappy")
         return buf.getvalue(), 0
 
-    # Map normalized header -> original column name (first match wins)
     norm_to_orig: Dict[str, str] = {}
     for c in raw_df.columns:
         nc = normalize_header(c)
@@ -358,7 +373,6 @@ def read_single_excel_to_parquet(
                 return norm_to_orig[nc]
         return None
 
-    # Identify core columns across Contractual + Market (Sep validation & Oct/Nov raw schemas)
     col_date = find_col(["MCD_StartDate", "StartDate", "Date", "TripDate"])
     col_lh = find_col(["LH_Type", "Line_Haul", "Line Haul", "LH Type"])
     col_route_val = find_col(
@@ -366,24 +380,11 @@ def read_single_excel_to_parquet(
     )
     col_route_raw = find_col(["Route"])
     col_cost_val = find_col(
-        [
-            "TripCost validation",
-            "TripCost_Validation",
-            "TripCost",
-            "tripcost",
-            "Cost",
-            "Freight",
-        ]
+        ["TripCost validation", "TripCost_Validation", "TripCost", "tripcost", "Cost", "Freight"]
     )
     col_cost_raw = find_col(["TripCost", "tripcost"])
     col_cap_val = find_col(
-        [
-            "VehicleCapacity validation",
-            "VehicleCapacity_Validation",
-            "VehicleCapacity",
-            "Vehcap",
-            "Capacity",
-        ]
+        ["VehicleCapacity validation", "VehicleCapacity_Validation", "VehicleCapacity", "Vehcap", "Capacity"]
     )
     col_cap_raw = find_col(["VehicleCapacity", "Vehcap"])
     col_wt_val = find_col(
@@ -407,65 +408,27 @@ def read_single_excel_to_parquet(
 
     out = pd.DataFrame(index=raw_df.index)
 
-    # Parse Date & Month cleanly
     fallback_month, fallback_sort = extract_month_from_filename(file_name)
     if col_date is not None:
         parsed_dt = pd.to_datetime(raw_df[col_date], errors="coerce")
         out["Date"] = parsed_dt.dt.strftime("%Y-%m-%d").fillna("")
         out["Month"] = parsed_dt.dt.strftime("%b %Y").fillna(fallback_month)
-        out["_month_sort"] = (
-            parsed_dt.dt.strftime("%Y%m").fillna(str(fallback_sort)).astype(int)
-        )
+        out["_month_sort"] = parsed_dt.dt.strftime("%Y%m").fillna(str(fallback_sort)).astype(int)
     else:
         out["Date"] = ""
         out["Month"] = fallback_month
         out["_month_sort"] = fallback_sort
 
-    # Core operational columns
-    out["LH_Type"] = (
-        raw_df[col_lh].fillna("Unassigned").astype(str).str.strip()
-        if col_lh
-        else "Unassigned"
-    )
-    out["Route_Validation"] = (
-        raw_df[col_route_val].fillna("").astype(str).str.strip().str.upper()
-        if col_route_val
-        else ""
-    )
-    out["Vehicle_No"] = (
-        raw_df[col_veh].fillna("").astype(str).str.strip().str.upper()
-        if col_veh
-        else ""
-    )
-    out["Vendor_Name"] = (
-        raw_df[col_vendor].fillna("").astype(str).str.strip()
-        if col_vendor
-        else ""
-    )
-    out["Trip_Cost"] = (
-        clean_numeric_series(raw_df[col_cost_val]) if col_cost_val else 0.0
-    )
-    out["Vehicle_Capacity_KG"] = (
-        clean_numeric_series(raw_df[col_cap_val]) if col_cap_val else 0.0
-    )
-    out["Carried_Weight_KG"] = (
-        clean_numeric_series(raw_df[col_wt_val]) if col_wt_val else 0.0
-    )
+    out["LH_Type"] = raw_df[col_lh].fillna("Unassigned").astype(str).str.strip() if col_lh else "Unassigned"
+    out["Route_Validation"] = raw_df[col_route_val].fillna("").astype(str).str.strip().str.upper() if col_route_val else ""
+    out["Vehicle_No"] = raw_df[col_veh].fillna("").astype(str).str.strip().str.upper() if col_veh else ""
+    out["Vendor_Name"] = raw_df[col_vendor].fillna("").astype(str).str.strip() if col_vendor else ""
+    out["Trip_Cost"] = clean_numeric_series(raw_df[col_cost_val]) if col_cost_val else 0.0
+    out["Vehicle_Capacity_KG"] = clean_numeric_series(raw_df[col_cap_val]) if col_cap_val else 0.0
+    out["Carried_Weight_KG"] = clean_numeric_series(raw_df[col_wt_val]) if col_wt_val else 0.0
 
-    # Secondary / Raw / Extra columns preserved at the back
     used_orig = {
-        c
-        for c in [
-            col_date,
-            col_lh,
-            col_route_val,
-            col_cost_val,
-            col_cap_val,
-            col_wt_val,
-            col_veh,
-            col_vendor,
-        ]
-        if c is not None
+        c for c in [col_date, col_lh, col_route_val, col_cost_val, col_cap_val, col_wt_val, col_veh, col_vendor] if c is not None
     }
 
     if col_route_raw and col_route_raw != col_route_val:
@@ -484,20 +447,15 @@ def read_single_excel_to_parquet(
         out["Schedule_Type"] = raw_df[col_sched].fillna("").astype(str).str.strip()
         used_orig.add(col_sched)
     if col_dice_vendor and col_dice_vendor != col_vendor:
-        out["Dice_Vendor_Name"] = (
-            raw_df[col_dice_vendor].fillna("").astype(str).str.strip()
-        )
+        out["Dice_Vendor_Name"] = raw_df[col_dice_vendor].fillna("").astype(str).str.strip()
         used_orig.add(col_dice_vendor)
     if col_invoice:
         out["Invoice_No"] = raw_df[col_invoice].fillna("").astype(str).str.strip()
         used_orig.add(col_invoice)
     if col_vendor_alt and col_vendor_alt != col_vendor:
-        out["Vendor_Name_Alt"] = (
-            raw_df[col_vendor_alt].fillna("").astype(str).str.strip()
-        )
+        out["Vendor_Name_Alt"] = raw_df[col_vendor_alt].fillna("").astype(str).str.strip()
         used_orig.add(col_vendor_alt)
 
-    # Carry forward all remaining unmapped columns safely as clean strings/numbers
     for orig_c in raw_df.columns:
         if orig_c in used_orig:
             continue
@@ -506,11 +464,7 @@ def read_single_excel_to_parquet(
             clean_name = f"{clean_name}_Extra"
         series = raw_df[orig_c]
         if pd.api.types.is_datetime64_any_dtype(series):
-            out[clean_name] = (
-                pd.to_datetime(series, errors="coerce")
-                .dt.strftime("%Y-%m-%d")
-                .fillna("")
-            )
+            out[clean_name] = pd.to_datetime(series, errors="coerce").dt.strftime("%Y-%m-%d").fillna("")
         elif pd.api.types.is_numeric_dtype(series):
             out[clean_name] = pd.to_numeric(series, errors="coerce")
         else:
@@ -519,10 +473,8 @@ def read_single_excel_to_parquet(
     out["Source_File"] = file_name
     out = compute_derived_metrics(out)
 
-    # Serialize to in-memory Parquet via PyArrow
-    table = pa.Table.from_pandas(out, preserve_index=False)
     buf = io.BytesIO()
-    pq.write_table(table, buf, compression="snappy")
+    pq.write_table(pa.Table.from_pandas(out, preserve_index=False), buf, compression="snappy")
     return buf.getvalue(), raw_row_count
 
 
@@ -530,7 +482,6 @@ def read_single_excel_to_parquet(
 def build_combined_parquet(
     file_payloads: Tuple[Tuple[str, bytes, str], ...]
 ) -> Tuple[bytes, Dict[str, float]]:
-    """Combine all uploaded files into one cached Parquet buffer + baseline totals."""
     frames: List[pd.DataFrame] = []
     uploaded_rows = 0
 
@@ -538,26 +489,16 @@ def build_combined_parquet(
         pq_bytes, r_count = read_single_excel_to_parquet(fbytes, fname, sheet_name)
         uploaded_rows += r_count
         if r_count > 0:
-            part_df = pq.read_table(io.BytesIO(pq_bytes)).to_pandas()
-            frames.append(part_df)
+            frames.append(pq.read_table(io.BytesIO(pq_bytes)).to_pandas())
 
     if not frames:
         empty_buf = io.BytesIO()
         pq.write_table(pa.Table.from_pandas(pd.DataFrame()), empty_buf)
-        return empty_buf.getvalue(), {
-            "uploaded_rows": 0,
-            "file_cost": 0.0,
-            "file_weight": 0.0,
-            "file_capacity": 0.0,
-        }
+        return empty_buf.getvalue(), {"uploaded_rows": 0, "file_cost": 0.0, "file_weight": 0.0, "file_capacity": 0.0}
 
     combined = pd.concat(frames, ignore_index=True, sort=False)
-
-    # Fill missing string values across mismatched file schemas (e.g. Sep vs Oct/Nov)
     for col in combined.columns:
-        if pd.api.types.is_object_dtype(combined[col]) or pd.api.types.is_string_dtype(
-            combined[col]
-        ):
+        if pd.api.types.is_object_dtype(combined[col]) or pd.api.types.is_string_dtype(combined[col]):
             combined[col] = combined[col].fillna("").astype(str)
 
     combined["_row_id"] = np.arange(1, len(combined) + 1, dtype=np.int64)
@@ -571,27 +512,20 @@ def build_combined_parquet(
     }
 
     out_buf = io.BytesIO()
-    pq.write_table(
-        pa.Table.from_pandas(combined, preserve_index=False),
-        out_buf,
-        compression="snappy",
-    )
+    pq.write_table(pa.Table.from_pandas(combined, preserve_index=False), out_buf, compression="snappy")
     return out_buf.getvalue(), baseline_totals
 
 
 # ==============================================================================
-# DUCKDB FAST AGGREGATION ENGINE
+# DUCKDB FAST AGGREGATION ENGINE (INCLUDES 'Route' COLUMN)
 # ==============================================================================
 def run_comparison_query(
     df: pd.DataFrame,
     base_month: str,
     compare_month: str,
     group_cols: List[str],
+    include_routes: bool = False,
 ) -> pd.DataFrame:
-    """
-    Fast DuckDB in-memory aggregation for Base vs Compare month comparison.
-    Computes Trips, Cost, Capacity, Weight, Utilization %, Cost/KG, and all differences.
-    """
     if df.empty:
         return pd.DataFrame()
 
@@ -599,9 +533,16 @@ def run_comparison_query(
     con.register("trips_tbl", df)
 
     grp_sql = ", ".join([f'"{c}"' for c in group_cols])
+    route_agg_sql = (
+        """, STRING_AGG(DISTINCT "Route_Validation", ' | ' ORDER BY "Route_Validation") AS "Route" """
+        if include_routes
+        else ""
+    )
+
     query = f"""
         SELECT
-            {grp_sql},
+            {grp_sql}
+            {route_agg_sql},
             SUM(CASE WHEN "Month" = ? THEN 1 ELSE 0 END) AS Base_Trips,
             SUM(CASE WHEN "Month" = ? THEN 1 ELSE 0 END) AS Compare_Trips,
             SUM(CASE WHEN "Month" = ? THEN "Trip_Cost" ELSE 0.0 END) AS Base_Cost,
@@ -616,16 +557,11 @@ def run_comparison_query(
         ORDER BY {grp_sql}
     """
     params = [
-        base_month,
-        compare_month,
-        base_month,
-        compare_month,
-        base_month,
-        compare_month,
-        base_month,
-        compare_month,
-        base_month,
-        compare_month,
+        base_month, compare_month,
+        base_month, compare_month,
+        base_month, compare_month,
+        base_month, compare_month,
+        base_month, compare_month,
     ]
     res = con.execute(query, params).df()
     con.close()
@@ -650,26 +586,18 @@ def run_comparison_query(
     )
 
     res["Base_Util_%"] = np.where(
-        res["Base_Capacity_KG"] > 0,
-        (res["Base_Weight_KG"] / res["Base_Capacity_KG"]) * 100.0,
-        0.0,
+        res["Base_Capacity_KG"] > 0, (res["Base_Weight_KG"] / res["Base_Capacity_KG"]) * 100.0, 0.0
     )
     res["Compare_Util_%"] = np.where(
-        res["Compare_Capacity_KG"] > 0,
-        (res["Compare_Weight_KG"] / res["Compare_Capacity_KG"]) * 100.0,
-        0.0,
+        res["Compare_Capacity_KG"] > 0, (res["Compare_Weight_KG"] / res["Compare_Capacity_KG"]) * 100.0, 0.0
     )
     res["Util_Diff_%"] = res["Compare_Util_%"] - res["Base_Util_%"]
 
     res["Base_Cost_per_KG"] = np.where(
-        res["Base_Weight_KG"] > 0,
-        res["Base_Cost"] / res["Base_Weight_KG"],
-        0.0,
+        res["Base_Weight_KG"] > 0, res["Base_Cost"] / res["Base_Weight_KG"], 0.0
     )
     res["Compare_Cost_per_KG"] = np.where(
-        res["Compare_Weight_KG"] > 0,
-        res["Compare_Cost"] / res["Compare_Weight_KG"],
-        0.0,
+        res["Compare_Weight_KG"] > 0, res["Compare_Cost"] / res["Compare_Weight_KG"], 0.0
     )
     res["Cost_per_KG_Diff"] = res["Compare_Cost_per_KG"] - res["Base_Cost_per_KG"]
 
@@ -679,7 +607,6 @@ def run_comparison_query(
 def add_top_grand_total(
     summary_df: pd.DataFrame, label_col: str, label_text: str = "GRAND TOTAL"
 ) -> pd.DataFrame:
-    """Prepend a Grand Total row at the very top of a comparison summary table."""
     if summary_df.empty:
         return summary_df
 
@@ -703,6 +630,9 @@ def add_top_grand_total(
 
     total_row = {col: "" for col in summary_df.columns}
     total_row[label_col] = label_text
+    if "Route" in summary_df.columns and label_col != "Route":
+        total_row["Route"] = f"{len(summary_df):,} Routes"
+
     total_row.update(
         {
             "Base_Trips": base_trips,
@@ -728,12 +658,7 @@ def add_top_grand_total(
         }
     )
 
-    for cnt_col in [
-        "Trips_Incr_Routes",
-        "Trips_Decr_Routes",
-        "Cost_Incr_Routes",
-        "Cost_Decr_Routes",
-    ]:
+    for cnt_col in ["Trips_Incr_Routes", "Trips_Decr_Routes", "Cost_Incr_Routes", "Cost_Decr_Routes"]:
         if cnt_col in summary_df.columns:
             total_row[cnt_col] = int(summary_df[cnt_col].sum())
 
@@ -741,7 +666,7 @@ def add_top_grand_total(
 
 
 # ==============================================================================
-# FORMATTING & STYLING HELPERS
+# SHARED COLUMN ORDER & MODERN TABLE STYLING (STREAMLIT + EXCEL SYNC)
 # ==============================================================================
 def fmt_inr(val: float) -> str:
     sign = "-" if val < 0 else ""
@@ -753,48 +678,68 @@ def fmt_signed_inr(val: float) -> str:
     return f"{sign}₹{abs(val):,.0f}"
 
 
-def style_comparison_table(
+def prepare_display_dataframe(
     df: pd.DataFrame,
     base_label: str,
     compare_label: str,
     id_cols: List[str],
     extra_cols: Optional[List[str]] = None,
-):
-    """Rename columns cleanly with active month names and apply red/green highlights."""
+    compact_mode: bool = False,
+) -> pd.DataFrame:
+    """Single source of truth for exact column sequence in BOTH Streamlit & Excel."""
     extra_cols = extra_cols or []
-    display_cols = id_cols + extra_cols + [
-        "Base_Trips",
-        "Compare_Trips",
-        "Trips_Diff",
-        "Base_Cost",
-        "Compare_Cost",
-        "Cost_Diff",
-        "Cost_Diff_%",
-        "Base_Capacity_KG",
-        "Compare_Capacity_KG",
-        "Base_Weight_KG",
-        "Compare_Weight_KG",
-        "Weight_Diff_KG",
-        "Base_Util_%",
-        "Compare_Util_%",
-        "Util_Diff_%",
-        "Base_Cost_per_KG",
-        "Compare_Cost_per_KG",
-        "Cost_per_KG_Diff",
-    ]
-    display_cols = [c for c in display_cols if c in df.columns]
+    metric_cols = (
+        [
+            "Base_Trips",
+            "Compare_Trips",
+            "Trips_Diff",
+            "Base_Cost",
+            "Compare_Cost",
+            "Cost_Diff",
+            "Cost_Diff_%",
+            "Compare_Weight_KG",
+            "Weight_Diff_KG",
+            "Base_Util_%",
+            "Compare_Util_%",
+            "Util_Diff_%",
+            "Compare_Cost_per_KG",
+        ]
+        if compact_mode
+        else [
+            "Base_Trips",
+            "Compare_Trips",
+            "Trips_Diff",
+            "Base_Cost",
+            "Compare_Cost",
+            "Cost_Diff",
+            "Cost_Diff_%",
+            "Base_Capacity_KG",
+            "Compare_Capacity_KG",
+            "Base_Weight_KG",
+            "Compare_Weight_KG",
+            "Weight_Diff_KG",
+            "Base_Util_%",
+            "Compare_Util_%",
+            "Util_Diff_%",
+            "Base_Cost_per_KG",
+            "Compare_Cost_per_KG",
+            "Cost_per_KG_Diff",
+        ]
+    )
+    display_cols = [c for c in (id_cols + extra_cols + metric_cols) if c in df.columns]
     view = df[display_cols].copy()
 
     rename_map = {
         "Route_Pair": "Route Pair",
+        "Route": "Route",
         "LH_Type": "LH Type",
         "Direction": "Direction",
         "Vehicle_Capacity_KG": "Capacity (KG)",
         "Unit_Trip_Cost": "Per-Trip Cost (₹)",
-        "Trips_Incr_Routes": "Trips ↑ Routes",
-        "Trips_Decr_Routes": "Trips ↓ Routes",
-        "Cost_Incr_Routes": "Cost ↑ Routes",
-        "Cost_Decr_Routes": "Cost ↓ Routes",
+        "Trips_Incr_Routes": "Trips ↑",
+        "Trips_Decr_Routes": "Trips ↓",
+        "Cost_Incr_Routes": "Cost ↑",
+        "Cost_Decr_Routes": "Cost ↓",
         "Base_Trips": f"Trips ({base_label})",
         "Compare_Trips": f"Trips ({compare_label})",
         "Trips_Diff": "Trips Diff",
@@ -814,45 +759,103 @@ def style_comparison_table(
         "Compare_Cost_per_KG": f"Cost/KG ({compare_label})",
         "Cost_per_KG_Diff": "Cost/KG Diff",
     }
-    view = view.rename(columns=rename_map)
+    return view.rename(columns=rename_map)
+
+
+def style_comparison_table(
+    df: pd.DataFrame,
+    base_label: str,
+    compare_label: str,
+    id_cols: List[str],
+    extra_cols: Optional[List[str]] = None,
+    compact_mode: bool = False,
+):
+    """Apply rich executive styling (zebra rows, soft-red/green badges, arrows, bold Grand Total)."""
+    view = prepare_display_dataframe(
+        df, base_label, compare_label, id_cols, extra_cols, compact_mode
+    )
+    if view.empty:
+        return view.style
 
     first_col = view.columns[0]
 
     def highlight_rows(row):
         styles = [""] * len(row)
         is_total = str(row[first_col]).upper() == "GRAND TOTAL"
+        row_bg = "#E0E7FF" if is_total else ("#F8FAFC" if (row.name % 2 == 1) else "#FFFFFF")
+
         for idx, col in enumerate(view.columns):
             val = row[col]
-            cell_css = "font-weight: 700; background-color: #EFF6FF;" if is_total else ""
+            if is_total:
+                cell_css = f"background-color: {row_bg}; color: #1E1B4B; font-weight: 800; border-bottom: 2px solid #2563EB;"
+            else:
+                cell_css = f"background-color: {row_bg}; color: #0F172A;"
+                if col in ("Route Pair", "LH Type", "Direction"):
+                    cell_css += " font-weight: 700;"
 
-            if col in ("Cost Diff (₹)", "Cost Diff (%)", "Cost/KG Diff"):
-                if isinstance(val, (int, float, np.number)):
+            if isinstance(val, (int, float, np.number)) and not pd.isna(val):
+                if col in ("Cost Diff (₹)", "Cost Diff (%)", "Cost/KG Diff"):
                     if val > 0:
-                        cell_css += " color: #DC2626; font-weight: 700;"
+                        cell_css = "background-color: #FEE2E2; color: #B91C1C; font-weight: 700;"
                     elif val < 0:
-                        cell_css += " color: #15803D; font-weight: 700;"
-            elif col in ("Util Diff (%)", "Weight Diff (KG)"):
-                if isinstance(val, (int, float, np.number)):
+                        cell_css = "background-color: #DCFCE7; color: #15803D; font-weight: 700;"
+                elif col in ("Util Diff (%)", "Weight Diff (KG)"):
                     if val < 0:
-                        cell_css += " color: #DC2626; font-weight: 600;"
+                        cell_css = "background-color: #FEF2F2; color: #B91C1C; font-weight: 600;"
                     elif val > 0:
-                        cell_css += " color: #15803D; font-weight: 600;"
-            elif col.startswith("Util %"):
-                if isinstance(val, (int, float, np.number)) and val > 0:
+                        cell_css = "background-color: #F0FDF4; color: #15803D; font-weight: 600;"
+                elif col.startswith("Util %") and val > 0:
                     if val < 60:
-                        cell_css += " color: #DC2626; font-weight: 700;"
+                        cell_css = "background-color: #FEE2E2; color: #B91C1C; font-weight: 700;"
                     else:
-                        cell_css += " color: #15803D; font-weight: 600;"
-            styles[idx] = cell_css.strip()
+                        cell_css = "background-color: #DCFCE7; color: #15803D; font-weight: 700;"
+                elif col == "Trips Diff":
+                    if val > 0:
+                        cell_css += " color: #1D4ED8; font-weight: 700;"
+                    elif val < 0:
+                        cell_css += " color: #B45309; font-weight: 700;"
+
+            styles[idx] = cell_css
         return styles
+
+    def fmt_signed_curr(v):
+        if pd.isna(v) or v == "":
+            return "-"
+        if v > 0:
+            return f"▲ +₹{v:,.0f}"
+        if v < 0:
+            return f"▼ -₹{abs(v):,.0f}"
+        return "₹0"
+
+    def fmt_signed_pct(v):
+        if pd.isna(v) or v == "":
+            return "-"
+        if v > 0:
+            return f"+{v:,.1f}%"
+        if v < 0:
+            return f"{v:,.1f}%"
+        return "0.0%"
+
+    def fmt_signed_int(v):
+        if pd.isna(v) or v == "":
+            return "-"
+        return f"{v:+,.0f}" if v != 0 else "0"
 
     fmt_dict = {}
     for col in view.columns:
-        if "Cost ₹" in col or col in ("Cost Diff (₹)", "Per-Trip Cost (₹)"):
+        if col == "Cost Diff (₹)":
+            fmt_dict[col] = fmt_signed_curr
+        elif col in ("Cost Diff (%)", "Util Diff (%)"):
+            fmt_dict[col] = fmt_signed_pct
+        elif col in ("Trips Diff", "Weight Diff (KG)"):
+            fmt_dict[col] = fmt_signed_int
+        elif col == "Cost/KG Diff":
+            fmt_dict[col] = lambda v: f"{v:+,.2f}" if pd.notna(v) and v != "" else "-"
+        elif "Cost ₹" in col or col == "Per-Trip Cost (₹)":
             fmt_dict[col] = "₹{:,.0f}"
         elif "Cost/KG" in col:
             fmt_dict[col] = "₹{:,.2f}"
-        elif "Trips" in col or "Routes" in col:
+        elif "Trips" in col or col in ("Cost ↑", "Cost ↓"):
             fmt_dict[col] = "{:,.0f}"
         elif "KG" in col:
             fmt_dict[col] = "{:,.0f}"
@@ -863,116 +866,12 @@ def style_comparison_table(
 
 
 # ==============================================================================
-# AUTO-GENERATED KEY HIGHLIGHTS (OFFLINE, DETERMINISTIC)
-# ==============================================================================
-def build_key_highlights(
-    route_df: pd.DataFrame,
-    lh_df: pd.DataFrame,
-    base_month: str,
-    compare_month: str,
-    section_label: str,
-) -> List[str]:
-    """Generate simple, plain-language operational bullet points."""
-    bullets: List[str] = []
-    if route_df.empty:
-        return ["No matching trips found for the selected months and filters."]
-
-    total_base_cost = route_df["Base_Cost"].sum()
-    total_comp_cost = route_df["Compare_Cost"].sum()
-    total_cost_diff = total_comp_cost - total_base_cost
-    total_cost_pct = (
-        (total_cost_diff / total_base_cost * 100.0) if total_base_cost > 0 else 0.0
-    )
-
-    total_base_wt = route_df["Base_Weight_KG"].sum()
-    total_comp_wt = route_df["Compare_Weight_KG"].sum()
-    total_wt_diff = total_comp_wt - total_base_wt
-    total_wt_pct = (total_wt_diff / total_base_wt * 100.0) if total_base_wt > 0 else 0.0
-
-    total_base_cap = route_df["Base_Capacity_KG"].sum()
-    total_comp_cap = route_df["Compare_Capacity_KG"].sum()
-    base_util = (total_base_wt / total_base_cap * 100.0) if total_base_cap > 0 else 0.0
-    comp_util = (total_comp_wt / total_comp_cap * 100.0) if total_comp_cap > 0 else 0.0
-
-    cost_dir = (
-        "increased"
-        if total_cost_diff > 0
-        else ("decreased" if total_cost_diff < 0 else "stayed flat")
-    )
-    wt_dir = (
-        "increased"
-        if total_wt_diff > 0
-        else ("decreased" if total_wt_diff < 0 else "stayed flat")
-    )
-
-    bullets.append(
-        f"**Overall {section_label} Cost vs. Weight ({base_month} → {compare_month}):** "
-        f"Total Cost {cost_dir} by **{fmt_signed_inr(total_cost_diff)} ({total_cost_pct:+.1f}%)**, "
-        f"while Carried Weight {wt_dir} by **{total_wt_diff:+,.0f} KG ({total_wt_pct:+.1f}%)** "
-        f"and Utilization moved from **{base_util:.1f}%** to **{comp_util:.1f}% ({comp_util - base_util:+.1f}%)**."
-    )
-
-    if not lh_df.empty and "National LH" in lh_df["LH_Type"].values:
-        nat = lh_df[lh_df["LH_Type"] == "National LH"].iloc[0]
-        bullets.append(
-            f"**National LH Spotlight:** Trips moved **{int(nat['Base_Trips']):,} → {int(nat['Compare_Trips']):,} "
-            f"({int(nat['Trips_Diff']):+,})**, Cost moved **{fmt_inr(nat['Base_Cost'])} → {fmt_inr(nat['Compare_Cost'])} "
-            f"({fmt_signed_inr(nat['Cost_Diff'])}, {nat['Cost_Diff_%']:+.1f}%)**, "
-            f"and Utilization is **{nat['Compare_Util_%']:.1f}%**."
-        )
-
-    inc = (
-        route_df[route_df["Cost_Diff"] > 0]
-        .sort_values("Cost_Diff", ascending=False)
-        .head(3)
-    )
-    if not inc.empty:
-        inc_items = [
-            f"{r['Route_Pair']} ({fmt_signed_inr(r['Cost_Diff'])}, {r['Cost_Diff_%']:+.1f}%, Trips {int(r['Trips_Diff']):+,})"
-            for _, r in inc.iterrows()
-        ]
-        bullets.append("**Top 3 Cost Increase Routes:** " + " | ".join(inc_items))
-    else:
-        bullets.append(
-            "**Top 3 Cost Increase Routes:** None (no routes had a cost increase)."
-        )
-
-    dec = (
-        route_df[route_df["Cost_Diff"] < 0]
-        .sort_values("Cost_Diff", ascending=True)
-        .head(3)
-    )
-    if not dec.empty:
-        dec_items = [
-            f"{r['Route_Pair']} ({fmt_signed_inr(r['Cost_Diff'])}, {r['Cost_Diff_%']:+.1f}%, Trips {int(r['Trips_Diff']):+,})"
-            for _, r in dec.iterrows()
-        ]
-        bullets.append("**Top 3 Cost Savings Routes:** " + " | ".join(dec_items))
-    else:
-        bullets.append(
-            "**Top 3 Cost Savings Routes:** None (no routes had a cost decrease)."
-        )
-
-    c_inc_cnt = int((route_df["Cost_Diff"] > 0).sum())
-    c_dec_cnt = int((route_df["Cost_Diff"] < 0).sum())
-    t_inc_cnt = int((route_df["Trips_Diff"] > 0).sum())
-    t_dec_cnt = int((route_df["Trips_Diff"] < 0).sum())
-    bullets.append(
-        f"**Route Movement Count:** Cost increased on **{c_inc_cnt}** routes and decreased on **{c_dec_cnt}** routes. "
-        f"Trips increased on **{t_inc_cnt}** routes and decreased on **{t_dec_cnt}** routes."
-    )
-
-    return bullets
-
-
-# ==============================================================================
-# CLEANLY FORMATTED 3-SHEET EXCEL EXPORT (XLSXWRITER)
+# EXECUTIVE 4-SHEET EXCEL EXPORT (EXACT STREAMLIT SEQUENCE & FORMATTING)
 # ==============================================================================
 def build_formatted_excel(
-    highlights: List[str],
     lh_summary: pd.DataFrame,
-    route_summary: pd.DataFrame,
-    direction_summary: pd.DataFrame,
+    route_summary_sorted: pd.DataFrame,
+    direction_summary_sorted: pd.DataFrame,
     raw_export_df: pd.DataFrame,
     base_month: str,
     compare_month: str,
@@ -980,323 +879,434 @@ def build_formatted_excel(
     active_routes: List[str],
     export_all_flag: bool,
     section_label: str,
+    sort_label: str,
+    compact_mode: bool,
 ) -> bytes:
     """
-    Generate a 3-sheet formatted Excel workbook:
-      1. Key Highlights (Filter Banner + Bullet Notes + LH-Wise Summary)
-      2. Route Comparison (Route Pair Summary with Top Grand Total + UP/DOWN Breakdown)
-      3. Filtered Raw Data (Front operational columns first, extra columns back, no _row_id)
+    4-sheet executive workbook matching exact Streamlit sort order & column sequence:
+      1. LH Summary
+      2. Route Comparison (Route Pair + Route as col 1 & 2, exact active sort order)
+      3. Direction Breakdown (UP/DOWN + Route in exact same Route Pair order)
+      4. Filtered Raw Data (Front columns first, extra columns back, sorted cleanly)
     """
     output = io.BytesIO()
     with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
         wb = writer.book
+        font_name = "Segoe UI"
 
         fmt_title = wb.add_format(
-            {"bold": True, "font_size": 13, "font_color": "#0F172A", "valign": "vcenter"}
+            {"font_name": font_name, "bold": True, "font_size": 14, "font_color": "#0F172A", "valign": "vcenter"}
+        )
+        fmt_subtitle = wb.add_format(
+            {"font_name": font_name, "font_size": 9.5, "font_color": "#475569", "valign": "vcenter"}
         )
         fmt_banner_lbl = wb.add_format(
-            {"bold": True, "bg_color": "#EFF6FF", "border": 1, "font_color": "#1E3A8A"}
+            {"font_name": font_name, "bold": True, "font_size": 10, "bg_color": "#EFF6FF", "border": 1, "border_color": "#CBD5E1", "font_color": "#1E3A8A"}
         )
         fmt_banner_val = wb.add_format(
-            {"bg_color": "#FFFFFF", "border": 1, "font_color": "#0F172A"}
+            {"font_name": font_name, "font_size": 10, "bg_color": "#FFFFFF", "border": 1, "border_color": "#CBD5E1", "font_color": "#0F172A"}
         )
         fmt_header = wb.add_format(
             {
+                "font_name": font_name,
                 "bold": True,
-                "bg_color": "#0F172A",
+                "font_size": 10,
+                "bg_color": "#1E293B",
                 "font_color": "#FFFFFF",
                 "border": 1,
+                "border_color": "#334155",
                 "align": "center",
                 "valign": "vcenter",
                 "text_wrap": True,
             }
         )
-        fmt_total_text = wb.add_format(
-            {"bold": True, "bg_color": "#DBEAFE", "border": 1, "font_color": "#0F172A"}
-        )
-        fmt_total_inr = wb.add_format(
-            {
-                "bold": True,
-                "bg_color": "#DBEAFE",
-                "border": 1,
-                "num_format": "₹#,##0",
-                "font_color": "#0F172A",
-            }
-        )
-        fmt_total_int = wb.add_format(
-            {
-                "bold": True,
-                "bg_color": "#DBEAFE",
-                "border": 1,
-                "num_format": "#,##0",
-                "font_color": "#0F172A",
-            }
-        )
-        fmt_total_pct = wb.add_format(
-            {
-                "bold": True,
-                "bg_color": "#DBEAFE",
-                "border": 1,
-                "num_format": "0.0%",
-                "font_color": "#0F172A",
-            }
-        )
-        fmt_total_dec = wb.add_format(
-            {
-                "bold": True,
-                "bg_color": "#DBEAFE",
-                "border": 1,
-                "num_format": "₹#,##0.00",
-                "font_color": "#0F172A",
-            }
-        )
-        fmt_text = wb.add_format({"border": 1, "font_color": "#0F172A"})
-        fmt_int = wb.add_format({"border": 1, "num_format": "#,##0"})
-        fmt_inr = wb.add_format({"border": 1, "num_format": "₹#,##0"})
-        fmt_dec = wb.add_format({"border": 1, "num_format": "₹#,##0.00"})
-        fmt_pct = wb.add_format({"border": 1, "num_format": "0.0%"})
-        fmt_bullet = wb.add_format(
-            {"text_wrap": True, "valign": "vcenter", "font_color": "#0F172A", "border": 1}
-        )
-        fmt_red = wb.add_format({"font_color": "#DC2626", "bold": True})
-        fmt_green = wb.add_format({"font_color": "#15803D", "bold": True})
 
-        def write_styled_table(ws, df_in: pd.DataFrame, start_row: int, title: str):
+        def make_cell_fmt(bg: str, num_fmt: Optional[str] = None, bold: bool = False, color: str = "#0F172A", align: str = "right"):
+            props = {
+                "font_name": font_name,
+                "font_size": 10,
+                "bg_color": bg,
+                "font_color": color,
+                "bold": bold,
+                "border": 1,
+                "border_color": "#CBD5E1",
+                "valign": "vcenter",
+                "align": align,
+            }
+            if num_fmt:
+                props["num_format"] = num_fmt
+            return wb.add_format(props)
+
+        # Row style palettes (Grand Total, Even White, Odd Zebra)
+        styles = {}
+        for tag, bg, is_b, tc in [
+            ("tot", "#DBEAFE", True, "#1E1B4B"),
+            ("even", "#FFFFFF", False, "#0F172A"),
+            ("odd", "#F8FAFC", False, "#0F172A"),
+        ]:
+            styles[tag] = {
+                "text": make_cell_fmt(bg, None, is_b, tc, "left"),
+                "text_bold": make_cell_fmt(bg, None, True, tc, "left"),
+                "int": make_cell_fmt(bg, "#,##0", is_b, tc, "right"),
+                "signed_int": make_cell_fmt(bg, "+#,##0;-#,##0;0", is_b, tc, "right"),
+                "inr": make_cell_fmt(bg, "₹#,##0", is_b, tc, "right"),
+                "signed_inr": make_cell_fmt(bg, "+₹#,##0;-₹#,##0;₹0", is_b, tc, "right"),
+                "dec": make_cell_fmt(bg, "₹#,##0.00", is_b, tc, "right"),
+                "signed_dec": make_cell_fmt(bg, "+₹#,##0.00;-₹#,##0.00;₹0.00", is_b, tc, "right"),
+                "pct": make_cell_fmt(bg, "0.0%", is_b, tc, "right"),
+                "signed_pct": make_cell_fmt(bg, "+0.0%;-0.0%;0.0%", is_b, tc, "right"),
+            }
+
+        fmt_cond_red = wb.add_format({"font_name": font_name, "bg_color": "#FEE2E2", "font_color": "#B91C1C", "bold": True})
+        fmt_cond_green = wb.add_format({"font_name": font_name, "bg_color": "#DCFCE7", "font_color": "#15803D", "bold": True})
+
+        def write_executive_table(ws, df_view: pd.DataFrame, start_row: int, title: str, subtitle: str, freeze_col: int = 1):
+            ws.hide_gridlines(2)
+            ws.set_landscape()
+            ws.fit_to_pages(1, 0)
+
             ws.write(start_row, 0, title, fmt_title)
-            hdr_row = start_row + 1
-            if df_in.empty:
-                ws.write(hdr_row, 0, "No data available.", fmt_text)
-                return hdr_row + 2
+            ws.set_row(start_row, 24)
+            ws.write(start_row + 1, 0, subtitle, fmt_subtitle)
+            ws.set_row(start_row + 1, 18)
 
-            df_prep = df_in.copy()
-            pct_cols = [c for c in df_prep.columns if "%" in c]
-            for pc in pct_cols:
-                df_prep[pc] = (
-                    pd.to_numeric(df_prep[pc], errors="coerce").fillna(0.0) / 100.0
-                )
+            hdr_row = start_row + 3
+            if df_view.empty:
+                ws.write(hdr_row, 0, "No data available.", styles["even"]["text"])
+                return
 
-            for col_idx, col_name in enumerate(df_prep.columns):
-                ws.write(hdr_row, col_idx, col_name, fmt_header)
-            ws.set_row(hdr_row, 28)
+            df_prep = df_view.copy()
+            for col in df_prep.columns:
+                if "%" in col:
+                    df_prep[col] = pd.to_numeric(df_prep[col], errors="coerce").fillna(0.0) / 100.0
 
-            first_col_name = df_prep.columns[0]
+            for c_idx, col_name in enumerate(df_prep.columns):
+                ws.write(hdr_row, c_idx, col_name, fmt_header)
+            ws.set_row(hdr_row, 30)
+
+            first_col = df_prep.columns[0]
             for r_offset, (_, row) in enumerate(df_prep.iterrows()):
                 r_idx = hdr_row + 1 + r_offset
-                is_total = str(row[first_col_name]).upper() == "GRAND TOTAL"
+                is_total = str(row[first_col]).upper() == "GRAND TOTAL"
+                tag = "tot" if is_total else ("odd" if r_offset % 2 == 1 else "even")
+                ws.set_row(r_idx, 24 if is_total else 21)
+
                 for c_idx, col_name in enumerate(df_prep.columns):
                     val = row[col_name]
                     if pd.isna(val):
                         val = ""
-                    if "%" in col_name:
-                        fmt = fmt_total_pct if is_total else fmt_pct
+
+                    if col_name in ("Cost Diff (%)", "Util Diff (%)"):
+                        fmt = styles[tag]["signed_pct"]
+                    elif "%" in col_name:
+                        fmt = styles[tag]["pct"]
+                    elif col_name == "Cost/KG Diff":
+                        fmt = styles[tag]["signed_dec"]
                     elif "Cost/KG" in col_name:
-                        fmt = fmt_total_dec if is_total else fmt_dec
-                    elif "Cost" in col_name and "Routes" not in col_name:
-                        fmt = fmt_total_inr if is_total else fmt_inr
-                    elif any(k in col_name for k in ["Trips", "KG", "Routes", "Capacity"]):
-                        fmt = fmt_total_int if is_total else fmt_int
+                        fmt = styles[tag]["dec"]
+                    elif col_name == "Cost Diff (₹)":
+                        fmt = styles[tag]["signed_inr"]
+                    elif "Cost ₹" in col_name or col_name == "Per-Trip Cost (₹)":
+                        fmt = styles[tag]["inr"]
+                    elif col_name in ("Trips Diff", "Weight Diff (KG)"):
+                        fmt = styles[tag]["signed_int"]
+                    elif any(k in col_name for k in ["Trips", "KG", "Cost ↑", "Cost ↓", "Capacity"]):
+                        fmt = styles[tag]["int"]
+                    elif col_name in ("Route Pair", "LH Type", "Direction"):
+                        fmt = styles[tag]["text_bold"]
                     else:
-                        fmt = fmt_total_text if is_total else fmt_text
+                        fmt = styles[tag]["text"]
+
                     ws.write(r_idx, c_idx, val, fmt)
 
             last_row = hdr_row + len(df_prep)
-            for c_idx, col_name in enumerate(df_prep.columns):
-                if col_name in ("Cost Diff (₹)", "Cost Diff (%)", "Cost/KG Diff"):
-                    ws.conditional_format(
-                        hdr_row + 1,
-                        c_idx,
-                        last_row,
-                        c_idx,
-                        {"type": "cell", "criteria": ">", "value": 0, "format": fmt_red},
-                    )
-                    ws.conditional_format(
-                        hdr_row + 1,
-                        c_idx,
-                        last_row,
-                        c_idx,
-                        {"type": "cell", "criteria": "<", "value": 0, "format": fmt_green},
-                    )
-                elif col_name.startswith("Util %"):
-                    ws.conditional_format(
-                        hdr_row + 1,
-                        c_idx,
-                        last_row,
-                        c_idx,
-                        {
-                            "type": "cell",
-                            "criteria": "between",
-                            "minimum": 0.0001,
-                            "maximum": 0.5999,
-                            "format": fmt_red,
-                        },
-                    )
-                    ws.conditional_format(
-                        hdr_row + 1,
-                        c_idx,
-                        last_row,
-                        c_idx,
-                        {"type": "cell", "criteria": ">=", "value": 0.60, "format": fmt_green},
-                    )
+            data_start = hdr_row + 2 if str(df_prep.iloc[0][first_col]).upper() == "GRAND TOTAL" else hdr_row + 1
+
+            # Soft-Red / Soft-Green conditional highlighting
+            if last_row >= data_start:
+                for c_idx, col_name in enumerate(df_prep.columns):
+                    if col_name in ("Cost Diff (₹)", "Cost Diff (%)", "Cost/KG Diff"):
+                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": ">", "value": 0, "format": fmt_cond_red})
+                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": "<", "value": 0, "format": fmt_cond_green})
+                    elif col_name in ("Util Diff (%)", "Weight Diff (KG)"):
+                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": "<", "value": 0, "format": fmt_cond_red})
+                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": ">", "value": 0, "format": fmt_cond_green})
+                    elif col_name.startswith("Util %"):
+                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": "between", "minimum": 0.0001, "maximum": 0.5999, "format": fmt_cond_red})
+                        ws.conditional_format(data_start, c_idx, last_row, c_idx, {"type": "cell", "criteria": ">=", "value": 0.60, "format": fmt_cond_green})
+
+            ws.autofilter(hdr_row, 0, last_row, len(df_prep.columns) - 1)
+            ws.freeze_panes(hdr_row + 1, freeze_col)
 
             for c_idx, col_name in enumerate(df_prep.columns):
-                max_len = max(
-                    len(str(col_name)),
-                    int(df_prep[col_name].astype(str).str.len().max())
-                    if len(df_prep)
-                    else 0,
-                )
-                ws.set_column(c_idx, c_idx, min(max(max_len + 4, 13), 36))
+                sample_max = int(df_prep[col_name].astype(str).str.len().quantile(0.95)) if len(df_prep) else 0
+                width = min(max(len(str(col_name)) + 4, sample_max + 4, 13), 46 if col_name == "Route" else 28)
+                ws.set_column(c_idx, c_idx, width)
 
-            return last_row + 2
-
-        def rename_for_export(df_in: pd.DataFrame) -> pd.DataFrame:
-            rmap = {
-                "Route_Pair": "Route Pair",
-                "LH_Type": "LH Type",
-                "Direction": "Direction",
-                "Trips_Incr_Routes": "Trips ↑ Routes",
-                "Trips_Decr_Routes": "Trips ↓ Routes",
-                "Cost_Incr_Routes": "Cost ↑ Routes",
-                "Cost_Decr_Routes": "Cost ↓ Routes",
-                "Base_Trips": f"Trips ({base_month})",
-                "Compare_Trips": f"Trips ({compare_month})",
-                "Trips_Diff": "Trips Diff",
-                "Base_Cost": f"Cost ₹ ({base_month})",
-                "Compare_Cost": f"Cost ₹ ({compare_month})",
-                "Cost_Diff": "Cost Diff (₹)",
-                "Cost_Diff_%": "Cost Diff (%)",
-                "Base_Capacity_KG": f"Capacity KG ({base_month})",
-                "Compare_Capacity_KG": f"Capacity KG ({compare_month})",
-                "Base_Weight_KG": f"Weight KG ({base_month})",
-                "Compare_Weight_KG": f"Weight KG ({compare_month})",
-                "Weight_Diff_KG": "Weight Diff (KG)",
-                "Base_Util_%": f"Util % ({base_month})",
-                "Compare_Util_%": f"Util % ({compare_month})",
-                "Util_Diff_%": "Util Diff (%)",
-                "Base_Cost_per_KG": f"Cost/KG ({base_month})",
-                "Compare_Cost_per_KG": f"Cost/KG ({compare_month})",
-                "Cost_per_KG_Diff": "Cost/KG Diff",
-            }
-            drop_cols = ["Capacity_Diff_KG", "Weight_Diff_%"]
-            clean = df_in.drop(
-                columns=[c for c in drop_cols if c in df_in.columns], errors="ignore"
-            )
-            return clean.rename(columns=rmap)
-
-        # SHEET 1: Key Highlights
-        ws1 = wb.add_worksheet("Key Highlights")
+        # SHEET 1: LH Summary
+        ws1 = wb.add_worksheet("LH Summary")
         ws1.hide_gridlines(2)
-        ws1.write(
-            0,
-            0,
-            f"{section_label} — Route & Line-Haul Comparison: {base_month} vs {compare_month}",
-            fmt_title,
-        )
+        ws1.write(0, 0, f"{section_label} Cost Comparison — {base_month} vs {compare_month}", fmt_title)
+        ws1.set_row(0, 24)
 
         scope_str = "ALL UNFILTERED DATA" if export_all_flag else "ACTIVE FILTERED VIEW"
         lh_str = ", ".join(active_lh) if active_lh else "All LH Types"
-        rt_str = (
-            "All Route Pairs"
-            if not active_routes
-            else (
-                f"{len(active_routes)} Selected Routes"
-                if len(active_routes) > 5
-                else ", ".join(active_routes)
-            )
-        )
+        rt_str = "All Route Pairs" if not active_routes else (f"{len(active_routes)} Selected Routes" if len(active_routes) > 5 else ", ".join(active_routes))
+
         banner_rows = [
-            ("Report Category", section_label),
+            ("Report Type", section_label),
             ("Comparison Period", f"{base_month} (Base) vs {compare_month} (Compare)"),
             ("Export Scope", scope_str),
+            ("Active Sort Order", sort_label),
             ("Line-Haul Filter", lh_str),
             ("Route Filter", rt_str),
             ("Exported On", datetime.now().strftime("%d-%b-%Y %I:%M %p")),
         ]
         for idx, (k, v) in enumerate(banner_rows, start=2):
             ws1.write(idx, 0, k, fmt_banner_lbl)
-            ws1.merge_range(idx, 1, idx, 6, v, fmt_banner_val)
+            ws1.merge_range(idx, 1, idx, 5, v, fmt_banner_val)
+            ws1.set_row(idx, 20)
 
-        ws1.write(9, 0, "Key Highlights", fmt_title)
-        for idx, b in enumerate(highlights, start=10):
-            plain_b = b.replace("**", "")
-            ws1.merge_range(idx, 0, idx, 10, f"• {plain_b}", fmt_bullet)
-            ws1.set_row(idx, 24)
-
-        lh_start = 11 + len(highlights) + 1
-        lh_export = rename_for_export(lh_summary)
-        write_styled_table(
-            ws1, lh_export, lh_start, f"{section_label} — Line-Haul Type Comparison"
+        lh_view = prepare_display_dataframe(
+            lh_summary,
+            base_month,
+            compare_month,
+            id_cols=["LH_Type"],
+            extra_cols=["Trips_Incr_Routes", "Trips_Decr_Routes", "Cost_Incr_Routes", "Cost_Decr_Routes"],
+            compact_mode=False,
+        )
+        write_executive_table(
+            ws1,
+            lh_view,
+            start_row=10,
+            title=f"{section_label} — Line-Haul Type Comparison",
+            subtitle="Grand Total pinned at top • Red = Cost Increase / Util < 60% • Green = Savings / Util ≥ 60%",
+            freeze_col=1,
         )
         ws1.set_column(0, 0, 22)
 
-        # SHEET 2: Route Comparison
+        # SHEET 2: Route Comparison (Exact Streamlit Sort & Columns with Route as 2nd col)
         ws2 = wb.add_worksheet("Route Comparison")
-        route_export = rename_for_export(route_summary)
-        next_r = write_styled_table(
-            ws2,
-            route_export,
-            0,
-            f"{section_label} — Route Pair Comparison ({base_month} vs {compare_month})",
+        route_view = prepare_display_dataframe(
+            route_summary_sorted,
+            base_month,
+            compare_month,
+            id_cols=["Route_Pair", "Route"],
+            compact_mode=compact_mode,
         )
-        ws2.freeze_panes(2, 1)
-
-        dir_export = rename_for_export(direction_summary)
-        write_styled_table(
+        write_executive_table(
             ws2,
-            dir_export,
-            next_r + 1,
-            f"{section_label} — UP / DOWN Direction Breakdown ({base_month} vs {compare_month})",
+            route_view,
+            start_row=0,
+            title=f"{section_label} — Route Pair Comparison ({base_month} vs {compare_month})",
+            subtitle=f"Sorted by: {sort_label} • Exact Streamlit column sequence",
+            freeze_col=2,
         )
 
-        # SHEET 3: Filtered Raw Data
-        ws3 = wb.add_worksheet("Filtered Raw Data")
+        # SHEET 3: Direction Breakdown (UP/DOWN in exact same Route Pair sequence)
+        ws3 = wb.add_worksheet("Direction Breakdown")
+        dir_view = prepare_display_dataframe(
+            direction_summary_sorted,
+            base_month,
+            compare_month,
+            id_cols=["Route_Pair", "Direction", "Route"],
+            compact_mode=compact_mode,
+        )
+        write_executive_table(
+            ws3,
+            dir_view,
+            start_row=0,
+            title=f"{section_label} — UP / DOWN Direction Breakdown ({base_month} vs {compare_month})",
+            subtitle=f"Matched to Route Comparison sort order ({sort_label})",
+            freeze_col=3,
+        )
+
+        # SHEET 4: Filtered Raw Data
+        ws4 = wb.add_worksheet("Filtered Raw Data")
+        ws4.hide_gridlines(2)
         raw_clean = raw_export_df.drop(
             columns=[c for c in INTERNAL_HIDDEN_COLS if c in raw_export_df.columns],
             errors="ignore",
         ).copy()
+        sort_keys = [c for c in ["Route_Pair", "Direction", "Month", "Date"] if c in raw_clean.columns]
+        if sort_keys:
+            raw_clean = raw_clean.sort_values(sort_keys, kind="mergesort")
         raw_clean = order_dataframe_columns(raw_clean)
 
         for c_idx, col_name in enumerate(raw_clean.columns):
-            ws3.write(0, c_idx, col_name, fmt_header)
-        ws3.set_row(0, 24)
-        ws3.freeze_panes(1, 0)
+            ws4.write(0, c_idx, col_name, fmt_header)
+        ws4.set_row(0, 26)
+        ws4.freeze_panes(1, 3)
 
-        col_types = {}
-        for col_name in raw_clean.columns:
-            if col_name in ("Trip_Cost", "TripCost_Raw"):
-                col_types[col_name] = fmt_inr
-            elif col_name in ("Cost_per_KG",):
-                col_types[col_name] = fmt_dec
-            elif col_name in ("Utilization_%",):
-                col_types[col_name] = wb.add_format({"border": 1, "num_format": "0.0"})
-            elif col_name in (
-                "Vehicle_Capacity_KG",
-                "Carried_Weight_KG",
-                "VehicleCapacity_Raw",
-                "CarriedWeight_Raw",
-            ):
-                col_types[col_name] = fmt_int
-            else:
-                col_types[col_name] = fmt_text
-
-        records = raw_clean.to_numpy()
         col_names = list(raw_clean.columns)
+        records = raw_clean.to_numpy()
         for r_idx, row_vals in enumerate(records, start=1):
+            tag = "odd" if r_idx % 2 == 0 else "even"
             for c_idx, val in enumerate(row_vals):
                 if pd.isna(val):
                     val = ""
-                ws3.write(r_idx, c_idx, val, col_types[col_names[c_idx]])
+                cn = col_names[c_idx]
+                if cn in ("Trip_Cost", "TripCost_Raw"):
+                    f = styles[tag]["inr"]
+                elif cn == "Cost_per_KG":
+                    f = styles[tag]["dec"]
+                elif cn == "Utilization_%":
+                    f = styles[tag]["int"]
+                elif cn in ("Vehicle_Capacity_KG", "Carried_Weight_KG", "VehicleCapacity_Raw", "CarriedWeight_Raw"):
+                    f = styles[tag]["int"]
+                else:
+                    f = styles[tag]["text"]
+                ws4.write(r_idx, c_idx, val, f)
 
         if len(raw_clean) > 0:
-            ws3.autofilter(0, 0, len(raw_clean), len(col_names) - 1)
+            ws4.autofilter(0, 0, len(raw_clean), len(col_names) - 1)
         for c_idx, col_name in enumerate(col_names):
-            ws3.set_column(c_idx, c_idx, min(max(len(col_name) + 4, 14), 28))
+            ws4.set_column(c_idx, c_idx, min(max(len(col_name) + 4, 14), 30))
 
     return output.getvalue()
 
 
 # ==============================================================================
-# MODULAR WORKSPACE RENDERER (SHARED BY CONTRACTUAL & MARKET TABS)
+# LIVE CELL EDIT & BULK EDIT ENGINE (100% _row_id SAFE)
+# ==============================================================================
+def commit_row_updates(
+    master_df: pd.DataFrame,
+    row_updates: Dict[int, Dict[str, object]],
+    allowed_cols: List[str],
+) -> Tuple[pd.DataFrame, List[int]]:
+    if not row_updates:
+        return master_df, []
+
+    mdf = master_df.copy()
+    id_to_pos = pd.Series(mdf.index.values, index=mdf["_row_id"].values)
+
+    updated_positions = []
+    updated_rids: List[int] = []
+    for rid, col_changes in row_updates.items():
+        if rid not in id_to_pos.index:
+            continue
+        target_pos = id_to_pos.loc[rid]
+        updated_positions.append(target_pos)
+        updated_rids.append(int(rid))
+
+        for col, new_val in col_changes.items():
+            if col not in mdf.columns or col not in allowed_cols:
+                continue
+            if col in NUMERIC_CORE_COLS or pd.api.types.is_numeric_dtype(mdf[col]):
+                num_val = pd.to_numeric(
+                    str(new_val).replace("₹", "").replace(",", "").strip(),
+                    errors="coerce",
+                )
+                mdf.at[target_pos, col] = 0.0 if pd.isna(num_val) else float(num_val)
+            else:
+                mdf.at[target_pos, col] = "" if pd.isna(new_val) else str(new_val).strip()
+
+            if col == "Month":
+                dt = pd.to_datetime(str(new_val).strip(), format="%b %Y", errors="coerce")
+                if pd.notna(dt):
+                    mdf.at[target_pos, "_month_sort"] = int(dt.strftime("%Y%m"))
+
+    if not updated_positions:
+        return master_df, []
+
+    slice_recalc = compute_derived_metrics(mdf.loc[updated_positions].copy())
+    for dcol in [
+        "Route_Validation",
+        "LH_Type",
+        "Trip_Cost",
+        "Vehicle_Capacity_KG",
+        "Carried_Weight_KG",
+        "Route_Pair",
+        "Direction",
+        "Utilization_%",
+        "Cost_per_KG",
+    ]:
+        mdf.loc[updated_positions, dcol] = slice_recalc[dcol].values
+
+    return mdf, updated_rids
+
+
+def extract_cell_edits(
+    row_ids_list: List[int],
+    edited_rows_dict: Dict,
+    orig_df: pd.DataFrame,
+    edited_df: pd.DataFrame,
+    editable_cols: List[str],
+) -> Dict[int, Dict[str, object]]:
+    row_updates: Dict[int, Dict[str, object]] = {}
+
+    # 1) Streamlit native widget edited_rows dict
+    if isinstance(edited_rows_dict, dict):
+        for pos_key, changes in edited_rows_dict.items():
+            try:
+                pos_idx = int(pos_key)
+            except (TypeError, ValueError):
+                continue
+            if 0 <= pos_idx < len(row_ids_list) and isinstance(changes, dict):
+                rid = int(row_ids_list[pos_idx])
+                for col, val in changes.items():
+                    if col in editable_cols:
+                        row_updates.setdefault(rid, {})[col] = val
+
+    # 2) Direct DataFrame diff fallback (aligned by position)
+    for pos_idx in range(min(len(orig_df), len(edited_df), len(row_ids_list))):
+        rid = int(row_ids_list[pos_idx])
+        for col in editable_cols:
+            if col not in orig_df.columns or col not in edited_df.columns:
+                continue
+            v_old = orig_df.iloc[pos_idx][col]
+            v_new = edited_df.iloc[pos_idx][col]
+            if pd.isna(v_old) and pd.isna(v_new):
+                continue
+            if str(v_old) != str(v_new):
+                row_updates.setdefault(rid, {})[col] = v_new
+
+    return row_updates
+
+
+def apply_bulk_edit(
+    master_df: pd.DataFrame,
+    target_rids: List[int],
+    col_name: str,
+    mode: str,
+    raw_value: str,
+) -> Tuple[pd.DataFrame, List[int]]:
+    if not target_rids:
+        return master_df, []
+
+    is_num = col_name in NUMERIC_CORE_COLS
+    row_updates: Dict[int, Dict[str, object]] = {}
+
+    if is_num:
+        val_num = pd.to_numeric(
+            str(raw_value).replace("₹", "").replace(",", "").strip(), errors="coerce"
+        )
+        if pd.isna(val_num):
+            return master_df, []
+
+        sub = master_df[master_df["_row_id"].isin(target_rids)][["_row_id", col_name]]
+        for _, r in sub.iterrows():
+            rid = int(r["_row_id"])
+            curr = float(r[col_name]) if pd.notna(r[col_name]) else 0.0
+            if mode == "Set Exact Value":
+                nxt = float(val_num)
+            elif mode == "Add / Subtract (+/-)":
+                nxt = max(0.0, curr + float(val_num))
+            else:  # Percentage Change (%)
+                nxt = max(0.0, curr * (1.0 + float(val_num) / 100.0))
+            row_updates[rid] = {col_name: round(nxt, 2)}
+    else:
+        clean_txt = str(raw_value).strip()
+        if col_name in ("Route_Validation", "Vehicle_No"):
+            clean_txt = clean_txt.upper()
+        for rid in target_rids:
+            row_updates[int(rid)] = {col_name: clean_txt}
+
+    return commit_row_updates(master_df, row_updates, BULK_EDITABLE_COLS)
+
+
+# ==============================================================================
+# MODULAR WORKSPACE RENDERER (CONTRACTUAL & MARKET TABS)
 # ==============================================================================
 def init_section_state(sec: str):
     defaults = {
@@ -1305,18 +1315,17 @@ def init_section_state(sec: str):
         f"{sec}_original_parquet": None,
         f"{sec}_baseline_totals": None,
         f"{sec}_edited_row_ids": set(),
+        f"{sec}_editor_versions": {},
+        f"{sec}_active_pair": None,
+        f"{sec}_last_edit_msg": None,
+        f"{sec}_quick_chip": "All Routes",
     }
     for k, v in defaults.items():
         if k not in st.session_state:
             st.session_state[k] = v
 
 
-def render_comparison_workspace(
-    section_key: str,
-    section_label: str,
-    example_hint: str,
-):
-    """Render a complete, isolated comparison workspace for Contractual or Market."""
+def render_comparison_workspace(section_key: str, section_label: str, example_hint: str):
     init_section_state(section_key)
 
     k_sig = f"{section_key}_dataset_signature"
@@ -1324,13 +1333,15 @@ def render_comparison_workspace(
     k_pq = f"{section_key}_original_parquet"
     k_base = f"{section_key}_baseline_totals"
     k_edits = f"{section_key}_edited_row_ids"
+    k_ed_ver = f"{section_key}_editor_versions"
+    k_active_pair = f"{section_key}_active_pair"
+    k_last_msg = f"{section_key}_last_edit_msg"
+    k_chip = f"{section_key}_quick_chip"
 
-    has_data = (
-        st.session_state[k_df] is not None and not st.session_state[k_df].empty
-    )
+    has_data = st.session_state[k_df] is not None and not st.session_state[k_df].empty
 
     # --------------------------------------------------------------------------
-    # FILE UPLOADER (COLLAPSIBLE ONCE LOADED)
+    # FILE UPLOADER (COLLAPSIBLE ONCE DATA IS LOADED)
     # --------------------------------------------------------------------------
     with st.expander(
         f"📁 Upload {section_label} Excel Files (.xlsx) — Click to Manage Files"
@@ -1359,9 +1370,7 @@ def render_comparison_workspace(
                 file_payloads_list.append([uf.name, fbytes, selected_sheet])
 
             if multi_sheet_files:
-                st.caption(
-                    "Multiple tabs detected — auto-selected main sheet (change if needed):"
-                )
+                st.caption("Multiple tabs detected — auto-selected main sheet (change if needed):")
                 s_cols = st.columns(min(len(multi_sheet_files), 3))
                 for idx, (fname, sheets, def_sheet) in enumerate(multi_sheet_files):
                     chosen = s_cols[idx % len(s_cols)].selectbox(
@@ -1378,9 +1387,7 @@ def render_comparison_workspace(
             signature = tuple((x[0], len(x[1]), x[2]) for x in file_payloads)
 
             if st.session_state[k_sig] != signature:
-                with st.spinner(
-                    f"Reading {section_label} Excel files & building fast Parquet cache..."
-                ):
+                with st.spinner(f"Reading {section_label} files & building fast Parquet cache..."):
                     pq_bytes, base_totals = build_combined_parquet(file_payloads)
                     loaded_df = pq.read_table(io.BytesIO(pq_bytes)).to_pandas()
 
@@ -1389,29 +1396,27 @@ def render_comparison_workspace(
                     st.session_state[k_df] = loaded_df
                     st.session_state[k_base] = base_totals
                     st.session_state[k_edits] = set()
+                    st.session_state[k_ed_ver] = {}
+                    st.session_state[k_active_pair] = None
+                    st.session_state[k_last_msg] = None
                 st.rerun()
 
     if st.session_state[k_df] is None or st.session_state[k_df].empty:
-        st.info(
-            f"Upload your monthly **{section_label}** `.xlsx` files above ({example_hint}) to start the comparison."
-        )
+        st.info(f"Upload your monthly **{section_label}** `.xlsx` files above ({example_hint}) to start.")
         return
 
     master_df: pd.DataFrame = st.session_state[k_df]
     baseline_totals: Dict[str, float] = st.session_state[k_base]
 
-    month_order_df = (
+    available_months = (
         master_df[["Month", "_month_sort"]]
         .drop_duplicates()
-        .sort_values("_month_sort")
+        .sort_values("_month_sort")["Month"]
+        .tolist()
     )
-    available_months = month_order_df["Month"].tolist()
 
     if len(available_months) < 2:
-        st.warning(
-            f"Only 1 month detected ({available_months[0] if available_months else 'None'}). "
-            f"Upload at least 2 monthly {section_label} files to run a Month-vs-Month comparison."
-        )
+        st.warning(f"Only 1 month detected ({available_months[0] if available_months else 'None'}). Upload at least 2 files.")
         return
 
     default_base = available_months[-2]
@@ -1438,56 +1443,40 @@ def render_comparison_workspace(
     # --------------------------------------------------------------------------
     # QUICK COMPARISON & LH SHORTCUT BAR
     # --------------------------------------------------------------------------
-    q_cols = st.columns([2.2, 1.3, 1.3, 1.2, 1.5])
+    q_cols = st.columns([2.2, 1.25, 1.15, 1.15, 1.5])
     with q_cols[0]:
-        preset_pairs = []
-        if len(available_months) >= 2:
-            preset_pairs.append((available_months[-2], available_months[-1]))
+        preset_pairs = [(available_months[-2], available_months[-1])]
         if len(available_months) >= 3:
             preset_pairs.append((available_months[-3], available_months[-2]))
             preset_pairs.append((available_months[-3], available_months[-1]))
         p_cols = st.columns(len(preset_pairs))
         for i, (m1, m2) in enumerate(preset_pairs):
-            if p_cols[i].button(
-                f"{m1} vs {m2}",
-                use_container_width=True,
-                key=f"{section_key}_preset_{i}",
-            ):
+            if p_cols[i].button(f"{m1} vs {m2}", use_container_width=True, key=f"{section_key}_preset_{i}"):
                 st.session_state[k_flt_base] = m1
                 st.session_state[k_flt_comp] = m2
                 st.rerun()
 
     with q_cols[1]:
         if "National LH" in all_lh_types:
-            if st.button(
-                "🎯 National LH Only",
-                use_container_width=True,
-                key=f"{section_key}_btn_nat",
-            ):
+            if st.button("🎯 National LH Only", use_container_width=True, key=f"{section_key}_btn_nat"):
                 st.session_state[k_flt_lh] = ["National LH"]
                 st.session_state[k_flt_rt] = []
                 st.rerun()
 
     with q_cols[2]:
-        if st.button(
-            "🌐 All LH Types",
-            use_container_width=True,
-            key=f"{section_key}_btn_all_lh",
-        ):
+        if st.button("🌐 All LH Types", use_container_width=True, key=f"{section_key}_btn_all_lh"):
             st.session_state[k_flt_lh] = all_lh_types
             st.rerun()
 
     with q_cols[3]:
-        if st.button(
-            "🔄 Reset Filters",
-            use_container_width=True,
-            key=f"{section_key}_btn_reset_flt",
-        ):
+        if st.button("🔄 Reset Filters", use_container_width=True, key=f"{section_key}_btn_reset_flt"):
             st.session_state[k_flt_base] = default_base
             st.session_state[k_flt_comp] = default_compare
             st.session_state[k_flt_lh] = all_lh_types
             st.session_state[k_flt_rt] = []
             st.session_state[k_flt_srch] = ""
+            st.session_state[k_chip] = "All Routes"
+            st.session_state[k_active_pair] = None
             st.rerun()
 
     with q_cols[4]:
@@ -1498,117 +1487,73 @@ def render_comparison_workspace(
             use_container_width=True,
             key=f"{section_key}_btn_reset_edits",
         ):
-            st.session_state[k_df] = pq.read_table(
-                io.BytesIO(st.session_state[k_pq])
-            ).to_pandas()
+            st.session_state[k_df] = pq.read_table(io.BytesIO(st.session_state[k_pq])).to_pandas()
             st.session_state[k_edits] = set()
-            st.success(f"Restored all original uploaded {section_label} values.")
+            st.session_state[k_ed_ver] = {}
+            st.session_state[k_last_msg] = f"Restored all original uploaded {section_label} values."
             st.rerun()
 
     # --------------------------------------------------------------------------
     # MAIN FILTER CONTROL BAR
     # --------------------------------------------------------------------------
     f1, f2, f3, f4, f5 = st.columns([1.15, 1.15, 1.8, 2.0, 1.7])
-
     with f1:
-        base_month = st.selectbox(
-            "Base Month",
-            options=available_months,
-            key=k_flt_base,
-        )
+        base_month = st.selectbox("Base Month", options=available_months, key=k_flt_base)
     with f2:
-        compare_month = st.selectbox(
-            "Compare Month",
-            options=available_months,
-            key=k_flt_comp,
-        )
+        compare_month = st.selectbox("Compare Month", options=available_months, key=k_flt_comp)
     with f3:
-        selected_lh = st.multiselect(
-            "Line-Haul Type (LH)",
-            options=all_lh_types,
-            key=k_flt_lh,
-        )
+        selected_lh = st.multiselect("Line-Haul Type (LH)", options=all_lh_types, key=k_flt_lh)
 
-    lh_scoped_df = (
-        master_df[master_df["LH_Type"].isin(selected_lh)]
-        if selected_lh
-        else master_df.iloc[0:0]
-    )
-    available_route_pairs = sorted(
-        lh_scoped_df["Route_Pair"].dropna().unique().tolist()
-    )
+    lh_scoped_df = master_df[master_df["LH_Type"].isin(selected_lh)] if selected_lh else master_df.iloc[0:0]
+    available_route_pairs = sorted(lh_scoped_df["Route_Pair"].dropna().unique().tolist())
 
-    valid_selected_routes = [
-        r for r in st.session_state[k_flt_rt] if r in available_route_pairs
-    ]
+    valid_selected_routes = [r for r in st.session_state[k_flt_rt] if r in available_route_pairs]
     if valid_selected_routes != st.session_state[k_flt_rt]:
         st.session_state[k_flt_rt] = valid_selected_routes
 
     with f4:
         selected_routes = st.multiselect(
-            "Route Pair Filter",
-            options=available_route_pairs,
-            placeholder="All Route Pairs",
-            key=k_flt_rt,
+            "Route Pair Filter", options=available_route_pairs, placeholder="All Route Pairs", key=k_flt_rt
         )
     with f5:
-        search_text = st.text_input(
-            "Quick Search",
-            placeholder="Route, Vehicle No, Vendor...",
-            key=k_flt_srch,
-        )
+        search_text = st.text_input("Quick Search", placeholder="Route, Vehicle No, Vendor...", key=k_flt_srch)
 
     if base_month == compare_month:
-        st.warning(
-            "Base Month and Compare Month are the same. Pick two different months to compare."
-        )
+        st.warning("Base Month and Compare Month are the same. Pick two different months to compare.")
 
     # --------------------------------------------------------------------------
     # APPLY FILTERS
     # --------------------------------------------------------------------------
-    active_months = [base_month, compare_month]
-    mask = master_df["Month"].isin(active_months)
-    if selected_lh:
-        mask &= master_df["LH_Type"].isin(selected_lh)
-    else:
-        mask &= False
-
+    mask = master_df["Month"].isin([base_month, compare_month])
+    mask &= master_df["LH_Type"].isin(selected_lh) if selected_lh else False
     if selected_routes:
         mask &= master_df["Route_Pair"].isin(selected_routes)
-
     if search_text.strip():
         q = search_text.strip().upper()
-        s_mask = (
+        mask &= (
             master_df["Route_Pair"].str.upper().str.contains(q, na=False, regex=False)
-            | master_df["Route_Validation"]
-            .str.upper()
-            .str.contains(q, na=False, regex=False)
+            | master_df["Route_Validation"].str.upper().str.contains(q, na=False, regex=False)
             | master_df["Vehicle_No"].str.upper().str.contains(q, na=False, regex=False)
-            | master_df["Vendor_Name"]
-            .str.upper()
-            .str.contains(q, na=False, regex=False)
+            | master_df["Vendor_Name"].str.upper().str.contains(q, na=False, regex=False)
         )
-        mask &= s_mask
 
     filtered_df = master_df.loc[mask].copy()
 
     # --------------------------------------------------------------------------
-    # DUCKDB AGGREGATIONS
+    # DUCKDB AGGREGATIONS (WITH 'Route' INCLUDED)
     # --------------------------------------------------------------------------
     route_summary_raw = run_comparison_query(
-        filtered_df, base_month, compare_month, ["Route_Pair"]
+        filtered_df, base_month, compare_month, ["Route_Pair"], include_routes=True
     )
     direction_summary_raw = run_comparison_query(
-        filtered_df, base_month, compare_month, ["Route_Pair", "Direction"]
+        filtered_df, base_month, compare_month, ["Route_Pair", "Direction"], include_routes=True
     )
     lh_summary_raw = run_comparison_query(
-        filtered_df, base_month, compare_month, ["LH_Type"]
+        filtered_df, base_month, compare_month, ["LH_Type"], include_routes=False
     )
 
     if not lh_summary_raw.empty:
-        lh_route_grp = run_comparison_query(
-            filtered_df, base_month, compare_month, ["LH_Type", "Route_Pair"]
-        )
+        lh_route_grp = run_comparison_query(filtered_df, base_month, compare_month, ["LH_Type", "Route_Pair"])
         cnt_agg = lh_route_grp.groupby("LH_Type", as_index=False).agg(
             Trips_Incr_Routes=("Trips_Diff", lambda s: int((s > 0).sum())),
             Trips_Decr_Routes=("Trips_Diff", lambda s: int((s < 0).sum())),
@@ -1616,12 +1561,7 @@ def render_comparison_workspace(
             Cost_Decr_Routes=("Cost_Diff", lambda s: int((s < 0).sum())),
         )
         lh_summary_raw = lh_summary_raw.merge(cnt_agg, on="LH_Type", how="left")
-        for cc in [
-            "Trips_Incr_Routes",
-            "Trips_Decr_Routes",
-            "Cost_Incr_Routes",
-            "Cost_Decr_Routes",
-        ]:
+        for cc in ["Trips_Incr_Routes", "Trips_Decr_Routes", "Cost_Incr_Routes", "Cost_Decr_Routes"]:
             lh_summary_raw[cc] = lh_summary_raw[cc].fillna(0).astype(int)
 
     # --------------------------------------------------------------------------
@@ -1630,55 +1570,39 @@ def render_comparison_workspace(
     processed_rows = len(master_df)
     uploaded_rows = int(baseline_totals["uploaded_rows"])
     master_cost = float(master_df["Trip_Cost"].sum())
-
     filtered_cost = float(filtered_df["Trip_Cost"].sum())
     filtered_wt = float(filtered_df["Carried_Weight_KG"].sum())
+
     summary_cost = (
-        float(
-            route_summary_raw["Base_Cost"].sum()
-            + route_summary_raw["Compare_Cost"].sum()
-        )
+        float(route_summary_raw["Base_Cost"].sum() + route_summary_raw["Compare_Cost"].sum())
         if not route_summary_raw.empty and base_month != compare_month
-        else (
-            float(route_summary_raw["Base_Cost"].sum())
-            if not route_summary_raw.empty
-            else 0.0
-        )
+        else (float(route_summary_raw["Base_Cost"].sum()) if not route_summary_raw.empty else 0.0)
     )
     summary_wt = (
-        float(
-            route_summary_raw["Base_Weight_KG"].sum()
-            + route_summary_raw["Compare_Weight_KG"].sum()
-        )
+        float(route_summary_raw["Base_Weight_KG"].sum() + route_summary_raw["Compare_Weight_KG"].sum())
         if not route_summary_raw.empty and base_month != compare_month
-        else (
-            float(route_summary_raw["Base_Weight_KG"].sum())
-            if not route_summary_raw.empty
-            else 0.0
-        )
+        else (float(route_summary_raw["Base_Weight_KG"].sum()) if not route_summary_raw.empty else 0.0)
     )
 
-    rows_match = processed_rows == uploaded_rows
-    cost_match = abs(filtered_cost - summary_cost) < 1.0
-    wt_match = abs(filtered_wt - summary_wt) < 1.0
-    all_matched = rows_match and cost_match and wt_match
+    all_matched = (
+        processed_rows == uploaded_rows
+        and abs(filtered_cost - summary_cost) < 1.0
+        and abs(filtered_wt - summary_wt) < 1.0
+    )
 
     edit_note = ""
     if len(st.session_state[k_edits]) > 0:
         cost_delta_edit = master_cost - baseline_totals["file_cost"]
         edit_note = (
             f" &nbsp;|&nbsp; <b>Live Edits Active:</b> {len(st.session_state[k_edits])} row(s) "
-            f"(Net Cost Change vs Original File: {fmt_signed_inr(cost_delta_edit)})"
+            f"(Net Cost Change: {fmt_signed_inr(cost_delta_edit)})"
         )
-
-    status_badge = "✅ <b>TOTAL MATCHED</b>" if all_matched else "⚠️ <b>CHECK MISMATCH</b>"
-    bar_class = "check-bar" if all_matched else "check-bar check-bar-warn"
 
     st.markdown(
         f"""
-        <div class="{bar_class}">
-            <b>Data Check (Total Match):</b> {status_badge}
-            &nbsp;|&nbsp; <b>Rows:</b> {uploaded_rows:,} uploaded / {processed_rows:,} processed ({len(filtered_df):,} in active filter)
+        <div class="{'check-bar' if all_matched else 'check-bar check-bar-warn'}">
+            <b>Data Check (Total Match):</b> {'✅ <b>TOTAL MATCHED</b>' if all_matched else '⚠️ <b>CHECK MISMATCH</b>'}
+            &nbsp;|&nbsp; <b>Rows:</b> {uploaded_rows:,} uploaded / {processed_rows:,} processed ({len(filtered_df):,} active)
             &nbsp;|&nbsp; <b>Filtered Cost:</b> {fmt_inr(filtered_cost)} vs Summary {fmt_inr(summary_cost)}
             &nbsp;|&nbsp; <b>Filtered Weight:</b> {filtered_wt:,.0f} KG vs Summary {summary_wt:,.0f} KG
             {edit_note}
@@ -1687,18 +1611,17 @@ def render_comparison_workspace(
         unsafe_allow_html=True,
     )
 
-    # --------------------------------------------------------------------------
-    # COST & SAVINGS SUMMARY (KPI CARDS)
-    # --------------------------------------------------------------------------
-    st.markdown(
-        f'<div class="section-title">{section_label} — Cost & Savings Summary</div>',
-        unsafe_allow_html=True,
-    )
+    if st.session_state[k_last_msg]:
+        st.success(st.session_state[k_last_msg])
+        st.session_state[k_last_msg] = None
 
     if route_summary_raw.empty:
         st.warning("No rows match your current filter selection. Try resetting filters.")
         return
 
+    # --------------------------------------------------------------------------
+    # COST & SAVINGS SUMMARY (KPI CARDS)
+    # --------------------------------------------------------------------------
     tot_b_trips = int(route_summary_raw["Base_Trips"].sum())
     tot_c_trips = int(route_summary_raw["Compare_Trips"].sum())
     tot_t_diff = tot_c_trips - tot_b_trips
@@ -1730,45 +1653,30 @@ def render_comparison_workspace(
     trips_dec_routes = int((route_summary_raw["Trips_Diff"] < 0).sum())
 
     k1, k2, k3, k4, k5, k6 = st.columns(6)
-
-    cost_cls = (
-        "delta-pos-bad"
-        if tot_cost_diff > 0
-        else ("delta-neg-good" if tot_cost_diff < 0 else "delta-neutral")
-    )
-    util_cls = (
-        "delta-neg-good"
-        if tot_u_diff > 0
-        else ("delta-pos-bad" if tot_u_diff < 0 else "delta-neutral")
-    )
-    wt_cls = (
-        "delta-neg-good"
-        if tot_wt_diff > 0
-        else ("delta-pos-bad" if tot_wt_diff < 0 else "delta-neutral")
-    )
-    cpkg_cls = (
-        "delta-pos-bad"
-        if tot_cpkg_diff > 0
-        else ("delta-neg-good" if tot_cpkg_diff < 0 else "delta-neutral")
-    )
+    cost_pill = "pill-bad" if tot_cost_diff > 0 else ("pill-good" if tot_cost_diff < 0 else "pill-neutral")
+    cost_card = "kpi-card-red" if tot_cost_diff > 0 else ("kpi-card-green" if tot_cost_diff < 0 else "")
+    util_pill = "pill-good" if tot_u_diff > 0 else ("pill-bad" if tot_u_diff < 0 else "pill-neutral")
+    util_card = "kpi-card-green" if tot_c_util >= 60 else "kpi-card-red"
+    wt_pill = "pill-good" if tot_wt_diff > 0 else ("pill-bad" if tot_wt_diff < 0 else "pill-neutral")
+    cpkg_pill = "pill-bad" if tot_cpkg_diff > 0 else ("pill-good" if tot_cpkg_diff < 0 else "pill-neutral")
 
     with k1:
         st.markdown(
-            f"""<div class="kpi-card">
+            f"""<div class="kpi-card {cost_card}">
                 <div class="kpi-label">Total Cost ({compare_month})</div>
                 <div class="kpi-value">{fmt_inr(tot_c_cost)}</div>
                 <div class="kpi-sub">Base ({base_month}): {fmt_inr(tot_b_cost)}<br>
-                <span class="{cost_cls}">{fmt_signed_inr(tot_cost_diff)} ({tot_cost_pct:+.1f}%)</span></div>
+                <span class="{cost_pill}">{fmt_signed_inr(tot_cost_diff)} ({tot_cost_pct:+.1f}%)</span></div>
             </div>""",
             unsafe_allow_html=True,
         )
     with k2:
         st.markdown(
-            f"""<div class="kpi-card">
+            f"""<div class="kpi-card kpi-card-slate">
                 <div class="kpi-label">Total Trips ({compare_month})</div>
                 <div class="kpi-value">{tot_c_trips:,}</div>
                 <div class="kpi-sub">Base ({base_month}): {tot_b_trips:,}<br>
-                <span class="delta-neutral">{tot_t_diff:+,} ({tot_t_pct:+.1f}%)</span></div>
+                <span class="pill-neutral">{tot_t_diff:+,} ({tot_t_pct:+.1f}%)</span></div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -1778,17 +1686,17 @@ def render_comparison_workspace(
                 <div class="kpi-label">Carried Weight ({compare_month})</div>
                 <div class="kpi-value">{tot_c_wt:,.0f} KG</div>
                 <div class="kpi-sub">Base ({base_month}): {tot_b_wt:,.0f} KG<br>
-                <span class="{wt_cls}">{tot_wt_diff:+,.0f} KG ({tot_wt_pct:+.1f}%)</span></div>
+                <span class="{wt_pill}">{tot_wt_diff:+,.0f} KG ({tot_wt_pct:+.1f}%)</span></div>
             </div>""",
             unsafe_allow_html=True,
         )
     with k4:
         st.markdown(
-            f"""<div class="kpi-card">
+            f"""<div class="kpi-card {util_card}">
                 <div class="kpi-label">Utilization % ({compare_month})</div>
                 <div class="kpi-value">{tot_c_util:.1f}%</div>
                 <div class="kpi-sub">Base ({base_month}): {tot_b_util:.1f}%<br>
-                <span class="{util_cls}">{tot_u_diff:+.1f}% pts</span></div>
+                <span class="{util_pill}">{tot_u_diff:+.1f}% pts</span></div>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -1798,17 +1706,17 @@ def render_comparison_workspace(
                 <div class="kpi-label">Cost per KG ({compare_month})</div>
                 <div class="kpi-value">₹{tot_c_cpkg:,.2f}</div>
                 <div class="kpi-sub">Base ({base_month}): ₹{tot_b_cpkg:,.2f}<br>
-                <span class="{cpkg_cls}">{tot_cpkg_diff:+.2f} ₹/KG</span></div>
+                <span class="{cpkg_pill}">{tot_cpkg_diff:+.2f} ₹/KG</span></div>
             </div>""",
             unsafe_allow_html=True,
         )
     with k6:
         st.markdown(
-            f"""<div class="kpi-card">
-                <div class="kpi-label">Route Pair Counts</div>
+            f"""<div class="kpi-card kpi-card-slate">
+                <div class="kpi-label">Route Pair Movement</div>
                 <div class="kpi-value">{len(route_summary_raw):,} Pairs</div>
                 <div class="kpi-sub">
-                Cost: <span class="delta-pos-bad">↑{cost_inc_routes}</span> / <span class="delta-neg-good">↓{cost_dec_routes}</span><br>
+                Cost: <span class="pill-bad">↑{cost_inc_routes}</span> <span class="pill-good">↓{cost_dec_routes}</span><br>
                 Trips: ↑{trips_inc_routes} / ↓{trips_dec_routes}
                 </div>
             </div>""",
@@ -1816,73 +1724,116 @@ def render_comparison_workspace(
         )
 
     # --------------------------------------------------------------------------
-    # KEY HIGHLIGHTS + EXCEL DOWNLOAD
+    # DYNAMIC CONTROLS BAR: QUICK CHIPS + SORT + COMPACT TOGGLE + EXCEL EXPORT
     # --------------------------------------------------------------------------
-    highlights = build_key_highlights(
-        route_summary_raw, lh_summary_raw, base_month, compare_month, section_label
-    )
-
-    hl_col, exp_col = st.columns([3.4, 1.2])
-    with hl_col:
-        st.markdown('<div class="section-title">Key Highlights</div>', unsafe_allow_html=True)
-        hl_html = "<div class='highlights-box'><ul style='margin:0; padding-left:18px; line-height:1.65; font-size:0.9rem;'>"
-        for b in highlights:
-            b_fmt = re.sub(r"\*\*(.*?)\*\*", r"<b>\1</b>", b)
-            hl_html += f"<li>{b_fmt}</li>"
-        hl_html += "</ul></div>"
-        st.markdown(hl_html, unsafe_allow_html=True)
-
-    with exp_col:
-        st.markdown('<div class="section-title">Excel Download</div>', unsafe_allow_html=True)
+    st.markdown("<div style='height:8px;'></div>", unsafe_allow_html=True)
+    ctrl1, ctrl2, ctrl3, ctrl4, ctrl5 = st.columns([2.2, 1.4, 1.0, 1.15, 1.45])
+    with ctrl1:
+        quick_chip = st.radio(
+            "Quick View",
+            options=["All Routes", "🔴 Cost ↑", "🟢 Cost ↓", "⚠️ Util < 60%"],
+            horizontal=True,
+            label_visibility="collapsed",
+            key=k_chip,
+        )
+    with ctrl2:
+        sort_option = st.selectbox(
+            "Sort Route Pairs By",
+            options=[
+                "Route Pair (A → Z)",
+                "Highest Cost Increase (₹)",
+                "Highest Cost Savings (₹)",
+                f"Highest Cost ({compare_month})",
+                "Lowest Utilization %",
+            ],
+            label_visibility="collapsed",
+            key=f"{section_key}_sort_opt",
+        )
+    with ctrl3:
+        compact_mode = st.toggle(
+            "Compact View",
+            value=False,
+            key=f"{section_key}_compact_mode",
+            help="Switch between compact call-friendly columns and all metrics.",
+        )
+    with ctrl4:
         export_all = st.checkbox(
-            "Export All Unfiltered Rows",
+            "Export All Rows",
             value=False,
             key=f"{section_key}_export_all_chk",
-            help="Unchecked = exports only currently filtered data (with live edits).",
+            help="Unchecked = exports exact filtered view (including quick chip & live edits).",
         )
-        export_source_df = master_df if export_all else filtered_df
 
-        lh_for_xl = add_top_grand_total(
-            run_comparison_query(export_source_df, base_month, compare_month, ["LH_Type"])
-            if export_all
-            else lh_summary_raw,
-            "LH_Type",
-        )
-        rt_for_xl = add_top_grand_total(
-            run_comparison_query(
-                export_source_df, base_month, compare_month, ["Route_Pair"]
+    # Apply Quick Chip filter + Sort Order (shared identically with Excel export!)
+    route_view_df = route_summary_raw.copy()
+    if quick_chip == "🔴 Cost ↑":
+        route_view_df = route_view_df[route_view_df["Cost_Diff"] > 0]
+    elif quick_chip == "🟢 Cost ↓":
+        route_view_df = route_view_df[route_view_df["Cost_Diff"] < 0]
+    elif quick_chip == "⚠️ Util < 60%":
+        route_view_df = route_view_df[
+            (route_view_df["Compare_Util_%"] > 0) & (route_view_df["Compare_Util_%"] < 60.0)
+        ]
+
+    if sort_option == "Route Pair (A → Z)":
+        route_view_df = route_view_df.sort_values("Route_Pair", ascending=True)
+    elif sort_option == "Highest Cost Increase (₹)":
+        route_view_df = route_view_df.sort_values("Cost_Diff", ascending=False)
+    elif sort_option == "Highest Cost Savings (₹)":
+        route_view_df = route_view_df.sort_values("Cost_Diff", ascending=True)
+    elif sort_option.startswith("Highest Cost ("):
+        route_view_df = route_view_df.sort_values("Compare_Cost", ascending=False)
+    elif sort_option == "Lowest Utilization %":
+        route_view_df = route_view_df.sort_values("Compare_Util_%", ascending=True)
+
+    ordered_pairs_for_sync = route_view_df["Route_Pair"].tolist()
+
+    # Sync Direction Breakdown order to exact Route Pair order
+    pair_rank = {p: i for i, p in enumerate(ordered_pairs_for_sync)}
+    dir_view_df = direction_summary_raw[
+        direction_summary_raw["Route_Pair"].isin(ordered_pairs_for_sync)
+    ].copy()
+    if not dir_view_df.empty:
+        dir_view_df["_rank"] = dir_view_df["Route_Pair"].map(pair_rank)
+        dir_view_df = dir_view_df.sort_values(["_rank", "Direction"]).drop(columns=["_rank"])
+
+    with ctrl5:
+        if export_all:
+            xl_raw_df = master_df
+            xl_lh = add_top_grand_total(
+                run_comparison_query(master_df, base_month, compare_month, ["LH_Type"]), "LH_Type"
             )
-            if export_all
-            else route_summary_raw,
-            "Route_Pair",
-        )
-        dir_for_xl = (
-            run_comparison_query(
-                export_source_df, base_month, compare_month, ["Route_Pair", "Direction"]
+            xl_rt_base = run_comparison_query(
+                master_df, base_month, compare_month, ["Route_Pair"], include_routes=True
             )
-            if export_all
-            else direction_summary_raw
-        )
+            xl_rt = add_top_grand_total(xl_rt_base, "Route_Pair")
+            xl_dir = run_comparison_query(
+                master_df, base_month, compare_month, ["Route_Pair", "Direction"], include_routes=True
+            )
+        else:
+            xl_raw_df = filtered_df[filtered_df["Route_Pair"].isin(ordered_pairs_for_sync)].copy()
+            xl_lh = add_top_grand_total(lh_summary_raw, "LH_Type")
+            xl_rt = add_top_grand_total(route_view_df, "Route_Pair")
+            xl_dir = dir_view_df
 
         safe_b = base_month.replace(" ", "")
         safe_c = compare_month.replace(" ", "")
         scope_tag = "AllData" if export_all else "Filtered"
-        dl_filename = (
-            f"{section_label.replace(' ', '_')}_Comparison_{safe_b}_vs_{safe_c}_{scope_tag}.xlsx"
-        )
+        dl_filename = f"{section_label}_{safe_b}_vs_{safe_c}_{scope_tag}.xlsx"
 
         excel_bytes = build_formatted_excel(
-            highlights=highlights,
-            lh_summary=lh_for_xl,
-            route_summary=rt_for_xl,
-            direction_summary=dir_for_xl,
-            raw_export_df=export_source_df,
+            lh_summary=xl_lh,
+            route_summary_sorted=xl_rt,
+            direction_summary_sorted=xl_dir,
+            raw_export_df=xl_raw_df,
             base_month=base_month,
             compare_month=compare_month,
             active_lh=selected_lh,
             active_routes=selected_routes,
             export_all_flag=export_all,
             section_label=section_label,
+            sort_label=sort_option,
+            compact_mode=compact_mode,
         )
         st.download_button(
             label=f"📥 Download {section_label} Excel",
@@ -1899,7 +1850,7 @@ def render_comparison_workspace(
     # --------------------------------------------------------------------------
     sub_route, sub_lh = st.tabs(
         [
-            "📍 Route & Line-Haul Comparison (with + Drill-Down & Live Edit)",
+            f"📍 Route & Line-Haul Comparison ({len(route_view_df)} Pairs)",
             "📊 Line-Haul Type Comparison (LH-Wise)",
         ]
     )
@@ -1915,272 +1866,321 @@ def render_comparison_workspace(
             base_month,
             compare_month,
             id_cols=["LH_Type"],
-            extra_cols=[
-                "Trips_Incr_Routes",
-                "Trips_Decr_Routes",
-                "Cost_Incr_Routes",
-                "Cost_Decr_Routes",
-            ],
+            extra_cols=["Trips_Incr_Routes", "Trips_Decr_Routes", "Cost_Incr_Routes", "Cost_Decr_Routes"],
+            compact_mode=compact_mode,
         )
         st.dataframe(styled_lh, use_container_width=True, hide_index=True)
 
     with sub_route:
-        s1, s2, s3 = st.columns([2.2, 1.5, 1.5])
-        with s1:
-            st.markdown(
-                f'<div class="section-title">{section_label} — Route Pair Comparison ({base_month} vs {compare_month})</div>',
-                unsafe_allow_html=True,
-            )
-        with s2:
-            sort_option = st.selectbox(
-                "Sort Route Pairs By",
-                options=[
-                    "Route Pair (A → Z)",
-                    "Highest Cost Increase (₹)",
-                    "Highest Cost Savings (₹)",
-                    f"Highest Cost ({compare_month})",
-                    "Lowest Utilization %",
-                ],
-                label_visibility="collapsed",
-                key=f"{section_key}_sort_opt",
-            )
-        with s3:
-            show_extra_cols = st.checkbox(
-                "Show Extra Columns in Raw Edit",
-                value=False,
-                key=f"{section_key}_show_extra_cols",
-                help="Reveals raw/secondary columns (MasterCDNo, Remarks, Raw Cost, Zone/RO, etc.) in the drill-down editor.",
-            )
-
-        route_sorted = route_summary_raw.copy()
-        if sort_option == "Route Pair (A → Z)":
-            route_sorted = route_sorted.sort_values("Route_Pair", ascending=True)
-        elif sort_option == "Highest Cost Increase (₹)":
-            route_sorted = route_sorted.sort_values("Cost_Diff", ascending=False)
-        elif sort_option == "Highest Cost Savings (₹)":
-            route_sorted = route_sorted.sort_values("Cost_Diff", ascending=True)
-        elif sort_option.startswith("Highest Cost ("):
-            route_sorted = route_sorted.sort_values("Compare_Cost", ascending=False)
-        elif sort_option == "Lowest Utilization %":
-            route_sorted = route_sorted.sort_values("Compare_Util_%", ascending=True)
-
-        route_with_total = add_top_grand_total(route_sorted, "Route_Pair")
-        styled_routes = style_comparison_table(
-            route_with_total,
-            base_month,
-            compare_month,
-            id_cols=["Route_Pair"],
-        )
-        st.dataframe(
-            styled_routes,
-            use_container_width=True,
-            hide_index=True,
-            height=min(460, 42 + 35 * len(route_with_total)),
-        )
-
-        # LEVEL 2 & 3: EXPANDABLE ROUTE PAIR DRILL-DOWN
         st.markdown(
-            '<div class="section-title">Route Drill-Down (+ Expand for UP/DOWN, Cost/Capacity Split & Live Edit)</div>',
+            f'<div class="section-title">{section_label} — Route Pair Comparison ({base_month} vs {compare_month})</div>',
             unsafe_allow_html=True,
         )
 
-        ordered_pairs = route_sorted["Route_Pair"].tolist()
-        page_size = 15
-        total_pages = max(1, (len(ordered_pairs) + page_size - 1) // page_size)
-
-        nav1, nav2 = st.columns([2.5, 1.5])
-        with nav1:
-            quick_jump = st.selectbox(
-                "Jump directly to a Route Pair (optional)",
-                options=["-- Browse All Below --"] + ordered_pairs,
-                key=f"{section_key}_drill_jump_pair",
-            )
-        with nav2:
-            if quick_jump == "-- Browse All Below --" and total_pages > 1:
-                page_num = st.number_input(
-                    f"Page (1 to {total_pages})",
-                    min_value=1,
-                    max_value=total_pages,
-                    value=1,
-                    step=1,
-                    key=f"{section_key}_page_num",
-                )
-            else:
-                page_num = 1
-
-        if quick_jump != "-- Browse All Below --":
-            pairs_to_render = [quick_jump]
+        if route_view_df.empty:
+            st.info(f"No route pairs match '{quick_chip}'. Switch back to 'All Routes'.")
         else:
-            start_i = (page_num - 1) * page_size
-            pairs_to_render = ordered_pairs[start_i : start_i + page_size]
-
-        for pair in pairs_to_render:
-            p_row = route_sorted[route_sorted["Route_Pair"] == pair].iloc[0]
-            diff_icon = (
-                "🔴"
-                if p_row["Cost_Diff"] > 0
-                else ("🟢" if p_row["Cost_Diff"] < 0 else "⚪")
+            route_with_total = add_top_grand_total(route_view_df, "Route_Pair")
+            styled_routes = style_comparison_table(
+                route_with_total,
+                base_month,
+                compare_month,
+                id_cols=["Route_Pair", "Route"],
+                compact_mode=compact_mode,
             )
-            exp_label = (
-                f"{diff_icon} {pair}  |  "
-                f"Trips: {int(p_row['Base_Trips']):,} → {int(p_row['Compare_Trips']):,} ({int(p_row['Trips_Diff']):+,})  |  "
-                f"Cost: {fmt_inr(p_row['Base_Cost'])} → {fmt_inr(p_row['Compare_Cost'])} "
-                f"({fmt_signed_inr(p_row['Cost_Diff'])}, {p_row['Cost_Diff_%']:+.1f}%)  |  "
-                f"Util: {p_row['Base_Util_%']:.1f}% → {p_row['Compare_Util_%']:.1f}%"
+            st.dataframe(
+                styled_routes,
+                use_container_width=True,
+                hide_index=True,
+                height=min(470, 44 + 35 * len(route_with_total)),
+                column_config={
+                    "Route": st.column_config.TextColumn("Route", width="large"),
+                },
             )
 
-            with st.expander(exp_label, expanded=(quick_jump == pair)):
-                pair_raw = filtered_df[filtered_df["Route_Pair"] == pair].copy()
-
-                # Level 2: UP / DOWN Direction Comparison
-                st.markdown("**1. Direction Comparison (UP vs. DOWN)**")
-                dir_sub = direction_summary_raw[
-                    direction_summary_raw["Route_Pair"] == pair
-                ].copy()
-                dir_sub = add_top_grand_total(dir_sub, "Direction")
-                st.dataframe(
-                    style_comparison_table(
-                        dir_sub, base_month, compare_month, id_cols=["Direction"]
-                    ),
-                    use_container_width=True,
-                    hide_index=True,
-                )
-
-                # Level 3: Cost & Capacity Slab Split per Direction
+            # ------------------------------------------------------------------
+            # LEVEL 2, 3 & 4: EXPANDABLE DRILL-DOWN + LIVE EDIT + BULK EDIT
+            # ------------------------------------------------------------------
+            d_hdr1, d_hdr2 = st.columns([3.0, 1.5])
+            with d_hdr1:
                 st.markdown(
-                    "**2. Cost & Capacity Split (by Direction, Capacity KG & Per-Trip Cost)**"
+                    '<div class="section-title">Route Drill-Down (+ Expand for UP/DOWN, Cost/Capacity Split, Cell & Bulk Edit)</div>',
+                    unsafe_allow_html=True,
                 )
-                slab_input = pair_raw.copy()
-                slab_input["Unit_Trip_Cost"] = slab_input["Trip_Cost"].round(0)
-                slab_summary = run_comparison_query(
-                    slab_input,
-                    base_month,
-                    compare_month,
-                    ["Direction", "Vehicle_Capacity_KG", "Unit_Trip_Cost"],
+            with d_hdr2:
+                show_extra_cols = st.checkbox(
+                    "Show Extra Columns in Raw Edit",
+                    value=False,
+                    key=f"{section_key}_show_extra_cols",
                 )
-                if not slab_summary.empty:
+
+            page_size = 15
+            total_pages = max(1, (len(ordered_pairs_for_sync) + page_size - 1) // page_size)
+
+            nav1, nav2 = st.columns([2.5, 1.5])
+            with nav1:
+                quick_jump = st.selectbox(
+                    "Jump directly to a Route Pair (optional)",
+                    options=["-- Browse All Below --"] + ordered_pairs_for_sync,
+                    key=f"{section_key}_drill_jump_pair",
+                )
+            with nav2:
+                if quick_jump == "-- Browse All Below --" and total_pages > 1:
+                    page_num = st.number_input(
+                        f"Page (1 to {total_pages})",
+                        min_value=1,
+                        max_value=total_pages,
+                        value=1,
+                        step=1,
+                        key=f"{section_key}_page_num",
+                    )
+                else:
+                    page_num = 1
+
+            pairs_to_render = (
+                [quick_jump]
+                if quick_jump != "-- Browse All Below --"
+                else ordered_pairs_for_sync[(page_num - 1) * page_size : page_num * page_size]
+            )
+
+            for pair in pairs_to_render:
+                p_row = route_view_df[route_view_df["Route_Pair"] == pair].iloc[0]
+                diff_icon = "🔴" if p_row["Cost_Diff"] > 0 else ("🟢" if p_row["Cost_Diff"] < 0 else "⚪")
+                exp_label = (
+                    f"{diff_icon} {pair}  |  "
+                    f"Trips: {int(p_row['Base_Trips']):,} → {int(p_row['Compare_Trips']):,} ({int(p_row['Trips_Diff']):+,})  |  "
+                    f"Cost: {fmt_inr(p_row['Base_Cost'])} → {fmt_inr(p_row['Compare_Cost'])} "
+                    f"({fmt_signed_inr(p_row['Cost_Diff'])}, {p_row['Cost_Diff_%']:+.1f}%)  |  "
+                    f"Util: {p_row['Base_Util_%']:.1f}% → {p_row['Compare_Util_%']:.1f}%"
+                )
+
+                keep_open = (quick_jump == pair) or (st.session_state[k_active_pair] == pair)
+                with st.expander(exp_label, expanded=keep_open):
+                    pair_raw_all = filtered_df[filtered_df["Route_Pair"] == pair].copy()
+
+                    # 1. UP / DOWN Direction Comparison
+                    st.markdown("**1. Direction Comparison (UP vs. DOWN)**")
+                    dir_sub = direction_summary_raw[direction_summary_raw["Route_Pair"] == pair].copy()
+                    dir_sub = add_top_grand_total(dir_sub, "Direction")
                     st.dataframe(
                         style_comparison_table(
-                            slab_summary,
-                            base_month,
-                            compare_month,
-                            id_cols=["Direction", "Vehicle_Capacity_KG", "Unit_Trip_Cost"],
+                            dir_sub, base_month, compare_month, id_cols=["Direction", "Route"], compact_mode=compact_mode
                         ),
                         use_container_width=True,
                         hide_index=True,
                     )
 
-                # Level 4: Row-ID Safe Live Editable Raw Table
-                st.markdown(
-                    f"**3. Raw Trips for {pair} ({len(pair_raw):,} rows) — Edit & Recalculate Live**"
-                )
-                pair_raw = order_dataframe_columns(pair_raw)
-                visible_front = [c for c in FRONT_COLUMNS if c in pair_raw.columns]
-                extra_back = [
-                    c
-                    for c in pair_raw.columns
-                    if c not in visible_front and c not in INTERNAL_HIDDEN_COLS
-                ]
-                editor_cols = visible_front + (extra_back if show_extra_cols else [])
+                    # 2. Cost & Capacity Slab Split
+                    st.markdown("**2. Cost & Capacity Split (by Direction, Capacity KG & Per-Trip Cost)**")
+                    slab_input = pair_raw_all.copy()
+                    slab_input["Unit_Trip_Cost"] = slab_input["Trip_Cost"].round(0)
+                    slab_summary = run_comparison_query(
+                        slab_input,
+                        base_month,
+                        compare_month,
+                        ["Direction", "Vehicle_Capacity_KG", "Unit_Trip_Cost"],
+                    )
+                    if not slab_summary.empty:
+                        st.dataframe(
+                            style_comparison_table(
+                                slab_summary,
+                                base_month,
+                                compare_month,
+                                id_cols=["Direction", "Vehicle_Capacity_KG", "Unit_Trip_Cost"],
+                                compact_mode=compact_mode,
+                            ),
+                            use_container_width=True,
+                            hide_index=True,
+                        )
 
-                editor_input = pair_raw.set_index("_row_id")[editor_cols].copy()
-                disabled_cols = [
-                    c
-                    for c in [
-                        "Route_Pair",
-                        "Direction",
-                        "Utilization_%",
-                        "Cost_per_KG",
-                        "Source_File",
+                    # 3. Raw Trips + Mini Filter + Bulk Edit + Live Cell Edit
+                    st.markdown(f"**3. Raw Trips for {pair} ({len(pair_raw_all):,} total rows) — Filter, Bulk Edit & Live Cell Edit**")
+
+                    # Mini filter inside this Route Pair for easy Bulk Edit targeting
+                    mf1, mf2, mf3, mf4 = st.columns([1.1, 1.3, 1.5, 1.3])
+                    with mf1:
+                        raw_m_opts = ["All Months"] + sorted(pair_raw_all["Month"].dropna().unique().tolist())
+                        raw_m_flt = st.selectbox("Filter Month", raw_m_opts, key=f"{section_key}_rm_{pair}")
+                    with mf2:
+                        raw_d_opts = ["All Directions"] + sorted(pair_raw_all["Direction"].dropna().unique().tolist())
+                        raw_d_flt = st.selectbox("Filter Direction", raw_d_opts, key=f"{section_key}_rd_{pair}")
+                    with mf3:
+                        raw_r_opts = ["All Routes"] + sorted(pair_raw_all["Route_Validation"].dropna().unique().tolist())
+                        raw_r_flt = st.selectbox("Filter Route", raw_r_opts, key=f"{section_key}_rr_{pair}")
+                    with mf4:
+                        raw_txt_flt = st.text_input("Vehicle / Vendor", placeholder="Filter...", key=f"{section_key}_rt_{pair}")
+
+                    pair_view = pair_raw_all.copy()
+                    if raw_m_flt != "All Months":
+                        pair_view = pair_view[pair_view["Month"] == raw_m_flt]
+                    if raw_d_flt != "All Directions":
+                        pair_view = pair_view[pair_view["Direction"] == raw_d_flt]
+                    if raw_r_flt != "All Routes":
+                        pair_view = pair_view[pair_view["Route_Validation"] == raw_r_flt]
+                    if raw_txt_flt.strip():
+                        rq = raw_txt_flt.strip().upper()
+                        pair_view = pair_view[
+                            pair_view["Vehicle_No"].str.upper().str.contains(rq, na=False, regex=False)
+                            | pair_view["Vendor_Name"].str.upper().str.contains(rq, na=False, regex=False)
+                        ]
+
+                    pair_view = order_dataframe_columns(pair_view).reset_index(drop=True)
+                    row_ids_list = pair_view["_row_id"].astype(int).tolist()
+
+                    visible_front = [c for c in FRONT_COLUMNS if c in pair_view.columns]
+                    extra_back = [c for c in pair_view.columns if c not in visible_front and c not in INTERNAL_HIDDEN_COLS]
+                    editor_cols = visible_front + (extra_back if show_extra_cols else [])
+
+                    ed_ver = st.session_state[k_ed_ver].get(pair, 0)
+                    sel_all_visible = st.checkbox(
+                        f"Select All {len(pair_view)} Visible Rows for Bulk Edit",
+                        value=False,
+                        key=f"{section_key}_sel_all_{pair}_v{ed_ver}",
+                    )
+
+                    editor_input = pair_view[editor_cols].copy()
+                    editor_input.insert(0, "Select", sel_all_visible)
+
+                    disabled_cols = [
+                        c for c in ["Route_Pair", "Direction", "Utilization_%", "Cost_per_KG", "Source_File"] if c in editor_cols
                     ]
-                    if c in editor_cols
-                ]
+                    editable_cols = [c for c in editor_cols if c not in disabled_cols]
 
-                with st.form(
-                    key=f"{section_key}_edit_form_{pair}", clear_on_submit=False
-                ):
+                    editor_key = f"{section_key}_editor_{pair}_v{ed_ver}"
                     edited_df = st.data_editor(
                         editor_input,
                         use_container_width=True,
                         hide_index=True,
                         disabled=disabled_cols,
                         num_rows="fixed",
-                        key=f"{section_key}_editor_{pair}",
+                        key=editor_key,
                         column_config={
-                            "Trip_Cost": st.column_config.NumberColumn(
-                                "Trip Cost (₹)", format="₹%.2f"
-                            ),
-                            "Vehicle_Capacity_KG": st.column_config.NumberColumn(
-                                "Capacity (KG)", format="%.0f"
-                            ),
-                            "Carried_Weight_KG": st.column_config.NumberColumn(
-                                "Weight (KG)", format="%.2f"
-                            ),
-                            "Utilization_%": st.column_config.NumberColumn(
-                                "Util %", format="%.1f%%"
-                            ),
-                            "Cost_per_KG": st.column_config.NumberColumn(
-                                "Cost/KG (₹)", format="₹%.2f"
-                            ),
+                            "Select": st.column_config.CheckboxColumn("Select", default=False, width="small"),
+                            "Trip_Cost": st.column_config.NumberColumn("Trip Cost (₹)", format="₹%.2f"),
+                            "Vehicle_Capacity_KG": st.column_config.NumberColumn("Capacity (KG)", format="%.0f"),
+                            "Carried_Weight_KG": st.column_config.NumberColumn("Weight (KG)", format="%.2f"),
+                            "Utilization_%": st.column_config.NumberColumn("Util %", format="%.1f%%"),
+                            "Cost_per_KG": st.column_config.NumberColumn("Cost/KG (₹)", format="₹%.2f"),
                         },
                     )
 
-                    submit_edit = st.form_submit_button(
-                        "✅ Apply Changes & Recalculate", type="primary"
+                    # Detect selected rows & pending single-cell edits
+                    selected_mask = edited_df["Select"].fillna(False).astype(bool).tolist()
+                    selected_rids = [row_ids_list[i] for i, flag in enumerate(selected_mask) if flag]
+
+                    raw_widget_edits = st.session_state.get(editor_key, {}).get("edited_rows", {})
+                    cell_updates = extract_cell_edits(
+                        row_ids_list=row_ids_list,
+                        edited_rows_dict=raw_widget_edits,
+                        orig_df=editor_input.drop(columns=["Select"]),
+                        edited_df=edited_df.drop(columns=["Select"]),
+                        editable_cols=editable_cols,
                     )
 
-                    if submit_edit:
-                        editable_check_cols = [
-                            c for c in editor_cols if c not in disabled_cols
-                        ]
-                        orig_sub = editor_input[editable_check_cols]
-                        new_sub = edited_df[editable_check_cols]
-
-                        changed_mask = (
-                            orig_sub.fillna("").astype(str)
-                            != new_sub.fillna("").astype(str)
-                        ).any(axis=1)
-                        changed_ids = edited_df.index[changed_mask].tolist()
-
-                        if not changed_ids:
-                            st.info("No cell changes detected.")
+                    # Action Row for Single/Multi Cell Edits
+                    ac1, ac2 = st.columns([1.8, 3.2])
+                    with ac1:
+                        apply_cell_btn = st.button(
+                            f"✅ Apply Cell Edits ({len(cell_updates)} rows)" if cell_updates else "✅ Apply Cell Edits & Recalculate",
+                            type="primary",
+                            use_container_width=True,
+                            key=f"{section_key}_apply_cell_{pair}_v{ed_ver}",
+                        )
+                    with ac2:
+                        if cell_updates:
+                            st.info(f"✏️ {len(cell_updates)} row(s) modified in table — click **Apply Cell Edits** to recalculate all summaries.")
                         else:
-                            mdf = st.session_state[k_df]
-                            id_to_pos = pd.Series(
-                                mdf.index.values, index=mdf["_row_id"].values
+                            st.caption("Edit any cell directly in the table above and click Apply, OR use Bulk Edit below to update an entire column at once.")
+
+                    if apply_cell_btn:
+                        if not cell_updates:
+                            st.warning("No cell changes detected yet. Press Enter after typing in a cell, then click Apply.")
+                        else:
+                            new_master, updated_rids = commit_row_updates(
+                                st.session_state[k_df], cell_updates, editable_cols
                             )
-                            target_positions = id_to_pos.loc[changed_ids].values
-
-                            for col in editable_check_cols:
-                                if col in mdf.columns:
-                                    mdf.loc[target_positions, col] = edited_df.loc[
-                                        changed_ids, col
-                                    ].values
-
-                            updated_slice = compute_derived_metrics(
-                                mdf.loc[target_positions].copy()
-                            )
-                            for dcol in [
-                                "Route_Validation",
-                                "LH_Type",
-                                "Trip_Cost",
-                                "Vehicle_Capacity_KG",
-                                "Carried_Weight_KG",
-                                "Route_Pair",
-                                "Direction",
-                                "Utilization_%",
-                                "Cost_per_KG",
-                            ]:
-                                mdf.loc[target_positions, dcol] = updated_slice[
-                                    dcol
-                                ].values
-
-                            st.session_state[k_df] = mdf
-                            st.session_state[k_edits].update(changed_ids)
-                            st.success(
-                                f"Updated {len(changed_ids)} row(s) and recalculated all {section_label} summaries."
+                            st.session_state[k_df] = new_master
+                            st.session_state[k_edits].update(updated_rids)
+                            st.session_state[k_ed_ver][pair] = ed_ver + 1
+                            st.session_state[k_active_pair] = pair
+                            st.session_state[k_last_msg] = (
+                                f"✅ Updated {len(updated_rids)} row(s) in {pair} and recalculated all {section_label} summaries."
                             )
                             st.rerun()
+
+                    # ⚡ BULK EDIT PANEL (UPDATE ENTIRE COLUMN FOR SELECTED OR VISIBLE FILTERED ROWS)
+                    st.markdown('<div class="bulk-box">', unsafe_allow_html=True)
+                    st.markdown("**⚡ Bulk Edit (Update Full Column at Once)**")
+                    bk1, bk2, bk3, bk4, bk5 = st.columns([1.5, 1.4, 1.3, 1.3, 1.4])
+                    with bk1:
+                        scope_opts = [
+                            f"Selected Rows ({len(selected_rids)})",
+                            f"All Visible Filtered Rows ({len(row_ids_list)})",
+                        ]
+                        default_scope_idx = 0 if len(selected_rids) > 0 else 1
+                        bulk_scope = st.selectbox(
+                            "Apply To",
+                            options=scope_opts,
+                            index=default_scope_idx,
+                            key=f"{section_key}_bk_scope_{pair}_v{ed_ver}",
+                        )
+                    with bk2:
+                        bulk_col = st.selectbox(
+                            "Column",
+                            options=BULK_EDITABLE_COLS,
+                            key=f"{section_key}_bk_col_{pair}_v{ed_ver}",
+                        )
+                    with bk3:
+                        mode_opts = (
+                            ["Set Exact Value", "Add / Subtract (+/-)", "Percentage Change (%)"]
+                            if bulk_col in NUMERIC_CORE_COLS
+                            else ["Set Exact Value"]
+                        )
+                        bulk_mode = st.selectbox(
+                            "Mode",
+                            options=mode_opts,
+                            key=f"{section_key}_bk_mode_{pair}_v{ed_ver}",
+                        )
+                    with bk4:
+                        bulk_val = st.text_input(
+                            "New Value",
+                            placeholder="e.g. 25000 or -500",
+                            key=f"{section_key}_bk_val_{pair}_v{ed_ver}",
+                        )
+                    with bk5:
+                        st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
+                        apply_bulk_btn = st.button(
+                            "⚡ Apply Bulk Edit",
+                            use_container_width=True,
+                            key=f"{section_key}_bk_btn_{pair}_v{ed_ver}",
+                        )
+                    st.markdown("</div>", unsafe_allow_html=True)
+
+                    if apply_bulk_btn:
+                        target_rids = selected_rids if bulk_scope.startswith("Selected Rows") else row_ids_list
+                        if not target_rids:
+                            st.warning("No rows selected. Either tick rows in 'Select' or switch Apply To -> 'All Visible Filtered Rows'.")
+                        elif not bulk_val.strip():
+                            st.warning("Please enter a New Value before clicking Apply Bulk Edit.")
+                        else:
+                            new_master, updated_rids = apply_bulk_edit(
+                                master_df=st.session_state[k_df],
+                                target_rids=target_rids,
+                                col_name=bulk_col,
+                                mode=bulk_mode,
+                                raw_value=bulk_val,
+                            )
+                            if not updated_rids:
+                                st.error("Invalid numeric value entered. Please check and try again.")
+                            else:
+                                st.session_state[k_df] = new_master
+                                st.session_state[k_edits].update(updated_rids)
+                                st.session_state[k_ed_ver][pair] = ed_ver + 1
+                                st.session_state[k_active_pair] = pair
+                                st.session_state[k_last_msg] = (
+                                    f"⚡ Bulk updated '{bulk_col}' across {len(updated_rids)} row(s) in {pair} and recalculated all {section_label} totals."
+                                )
+                                st.rerun()
 
 
 # ==============================================================================
@@ -2189,10 +2189,8 @@ def render_comparison_workspace(
 st.markdown(
     """
     <div class="app-header">
-        <div>
-            <div class="app-title">🚚 Route & Line-Haul Cost Comparison</div>
-            <div class="app-subtitle">Contractual & Market Monthly Comparison • Route Pairing (UP/DOWN) • Live Drill-Down Editing • Formatted Excel Export</div>
-        </div>
+        <div class="app-title">🚚 Route & Line-Haul Cost Comparison</div>
+        <div class="app-subtitle">Contractual & Market Monthly Comparison • Route Pairing (UP/DOWN) • Live Cell & Bulk Editing • Executive Excel Export</div>
     </div>
     """,
     unsafe_allow_html=True,
