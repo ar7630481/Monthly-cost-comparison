@@ -222,6 +222,14 @@ BULK_EDITABLE_COLS = [
     "Month",
 ]
 
+# Automatic LH_Type corrections applied on file load (exact Route_Validation match)
+ROUTE_LH_OVERRIDES: Dict[str, str] = {
+    "PATH-VNS1": "Zonal LH",
+    "GZBH-MZNH-RRKH-HRDH-RKSH": "Regional LH",
+    "INDH-BHOH-GWLH-DELAP": "Zonal LH",
+    "VPIH-SRTKDH-ANKH-BDQH-BKLH": "Regional LH",
+}
+
 
 # ==============================================================================
 # HELPER FUNCTIONS: CLEANING, ROUTE PAIRING & DERIVED METRICS
@@ -432,6 +440,9 @@ def read_single_excel_to_parquet(
 
     out["LH_Type"] = raw_df[col_lh].fillna("Unassigned").astype(str).str.strip() if col_lh else "Unassigned"
     out["Route_Validation"] = raw_df[col_route_val].fillna("").astype(str).str.strip().str.upper() if col_route_val else ""
+    # Apply configured LH_Type route overrides
+    override_series = out["Route_Validation"].map(ROUTE_LH_OVERRIDES)
+    out["LH_Type"] = np.where(override_series.notna(), override_series, out["LH_Type"])
     out["Vehicle_No"] = raw_df[col_veh].fillna("").astype(str).str.strip().str.upper() if col_veh else ""
     out["Vendor_Name"] = raw_df[col_vendor].fillna("").astype(str).str.strip() if col_vendor else ""
     out["Trip_Cost"] = clean_numeric_series(raw_df[col_cost_val]) if col_cost_val else 0.0
@@ -640,7 +651,10 @@ def add_top_grand_total(
     base_cpkg = (base_cost / base_wt) if base_wt > 0 else 0.0
     comp_cpkg = (comp_cost / comp_wt) if comp_wt > 0 else 0.0
 
-    total_row = {col: "" for col in summary_df.columns}
+    total_row = {
+        col: (np.nan if pd.api.types.is_numeric_dtype(summary_df[col]) else "")
+        for col in summary_df.columns
+    }
     total_row[label_col] = label_text
     if "Route" in summary_df.columns and label_col != "Route":
         total_row["Route"] = f"{len(summary_df):,} Routes"
@@ -830,8 +844,11 @@ def style_comparison_table(
             styles[idx] = cell_css
         return styles
 
+    def _is_num(v) -> bool:
+        return isinstance(v, (int, float, np.number)) and pd.notna(v)
+
     def fmt_signed_curr(v):
-        if pd.isna(v) or v == "":
+        if not _is_num(v):
             return "-"
         if v > 0:
             return f"▲ +₹{v:,.0f}"
@@ -840,7 +857,7 @@ def style_comparison_table(
         return "₹0"
 
     def fmt_signed_pct(v):
-        if pd.isna(v) or v == "":
+        if not _is_num(v):
             return "-"
         if v > 0:
             return f"+{v:,.1f}%"
@@ -849,9 +866,24 @@ def style_comparison_table(
         return "0.0%"
 
     def fmt_signed_int(v):
-        if pd.isna(v) or v == "":
+        if not _is_num(v):
             return "-"
         return f"{v:+,.0f}" if v != 0 else "0"
+
+    def fmt_safe_inr(v):
+        return f"₹{v:,.0f}" if _is_num(v) else "-"
+
+    def fmt_safe_dec(v):
+        return f"₹{v:,.2f}" if _is_num(v) else "-"
+
+    def fmt_safe_signed_dec(v):
+        return f"{v:+,.2f}" if _is_num(v) else "-"
+
+    def fmt_safe_int(v):
+        return f"{v:,.0f}" if _is_num(v) else "-"
+
+    def fmt_safe_pct(v):
+        return f"{v:,.1f}%" if _is_num(v) else "-"
 
     fmt_dict = {}
     for col in view.columns:
@@ -862,17 +894,17 @@ def style_comparison_table(
         elif col in ("Trips Diff", "Weight Diff (KG)"):
             fmt_dict[col] = fmt_signed_int
         elif col == "Cost/KG Diff":
-            fmt_dict[col] = lambda v: f"{v:+,.2f}" if pd.notna(v) and v != "" else "-"
+            fmt_dict[col] = fmt_safe_signed_dec
         elif "Cost ₹" in col or col == "Per-Trip Cost (₹)":
-            fmt_dict[col] = "₹{:,.0f}"
+            fmt_dict[col] = fmt_safe_inr
         elif "Cost/KG" in col:
-            fmt_dict[col] = "₹{:,.2f}"
+            fmt_dict[col] = fmt_safe_dec
         elif "Trips" in col or col in ("Cost ↑", "Cost ↓"):
-            fmt_dict[col] = "{:,.0f}"
+            fmt_dict[col] = fmt_safe_int
         elif "KG" in col:
-            fmt_dict[col] = "{:,.0f}"
+            fmt_dict[col] = fmt_safe_int
         elif "%" in col:
-            fmt_dict[col] = "{:,.1f}%"
+            fmt_dict[col] = fmt_safe_pct
 
     return view.style.apply(highlight_rows, axis=1).format(fmt_dict, na_rep="-")
 
@@ -2395,10 +2427,385 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-main_tab_contractual, main_tab_market = st.tabs(
+
+# ==============================================================================
+# MONTHLY SUMMARY ENGINE (VEHICLE / VENDOR / ROUTE COUNT) + EXCEL EXPORT
+# ==============================================================================
+@st.cache_data(show_spinner=False)
+def compute_monthly_count_summary(df: pd.DataFrame, by_lh: bool = False) -> pd.DataFrame:
+    """
+    Compute clean monthly summary with:
+      Total Trips, Unique Vehicles, Unique Vendors, Unique Routes, Route Pairs,
+      Total Cost (₹), Capacity (KG), Weight (KG), Util %, Cost/KG (₹)
+    Includes exact distinct Grand Total row pinned at Row 1 (index 0).
+    """
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    con = duckdb.connect(":memory:")
+    con.register("m_tbl", df)
+
+    if by_lh:
+        query = """
+            SELECT
+                "LH_Type" AS "LH Type",
+                "Month",
+                MIN("_month_sort") AS "_ms",
+                COUNT(*) AS "Total Trips",
+                COUNT(DISTINCT NULLIF(TRIM("Vehicle_No"), '')) AS "Vehicle Count",
+                COUNT(DISTINCT NULLIF(TRIM("Vendor_Name"), '')) AS "Vendor Count",
+                COUNT(DISTINCT NULLIF(TRIM("Route_Validation"), '')) AS "Route Count",
+                COUNT(DISTINCT NULLIF(TRIM("Route_Pair"), '')) AS "Route Pairs",
+                SUM("Trip_Cost") AS "Total Cost (₹)",
+                SUM("Vehicle_Capacity_KG") AS "Capacity (KG)",
+                SUM("Carried_Weight_KG") AS "Weight (KG)"
+            FROM m_tbl
+            GROUP BY "LH_Type", "Month"
+            ORDER BY "LH_Type", "_ms"
+        """
+    else:
+        query = """
+            SELECT
+                "Month",
+                MIN("_month_sort") AS "_ms",
+                COUNT(*) AS "Total Trips",
+                COUNT(DISTINCT NULLIF(TRIM("Vehicle_No"), '')) AS "Vehicle Count",
+                COUNT(DISTINCT NULLIF(TRIM("Vendor_Name"), '')) AS "Vendor Count",
+                COUNT(DISTINCT NULLIF(TRIM("Route_Validation"), '')) AS "Route Count",
+                COUNT(DISTINCT NULLIF(TRIM("Route_Pair"), '')) AS "Route Pairs",
+                SUM("Trip_Cost") AS "Total Cost (₹)",
+                SUM("Vehicle_Capacity_KG") AS "Capacity (KG)",
+                SUM("Carried_Weight_KG") AS "Weight (KG)"
+            FROM m_tbl
+            GROUP BY "Month"
+            ORDER BY "_ms"
+        """
+    res = con.execute(query).df()
+
+    tot_q = """
+        SELECT
+            COUNT(*) AS trips,
+            COUNT(DISTINCT NULLIF(TRIM("Vehicle_No"), '')) AS vehs,
+            COUNT(DISTINCT NULLIF(TRIM("Vendor_Name"), '')) AS vends,
+            COUNT(DISTINCT NULLIF(TRIM("Route_Validation"), '')) AS rts,
+            COUNT(DISTINCT NULLIF(TRIM("Route_Pair"), '')) AS pairs,
+            SUM("Trip_Cost") AS cost,
+            SUM("Vehicle_Capacity_KG") AS cap,
+            SUM("Carried_Weight_KG") AS wt
+        FROM m_tbl
+    """
+    t = con.execute(tot_q).df().iloc[0]
+    con.close()
+
+    if res.empty:
+        return res
+
+    res = res.drop(columns=["_ms"])
+    res["Util %"] = np.where(res["Capacity (KG)"] > 0, (res["Weight (KG)"] / res["Capacity (KG)"]) * 100.0, 0.0)
+    res["Cost/KG (₹)"] = np.where(res["Weight (KG)"] > 0, res["Total Cost (₹)"] / res["Weight (KG)"], 0.0)
+
+    t_cost = float(t["cost"] or 0.0)
+    t_cap = float(t["cap"] or 0.0)
+    t_wt = float(t["wt"] or 0.0)
+    tot_row = {col: "" for col in res.columns}
+    tot_row[res.columns[0]] = "GRAND TOTAL"
+    if by_lh:
+        tot_row["Month"] = "All Months (Distinct)"
+    tot_row.update(
+        {
+            "Total Trips": int(t["trips"] or 0),
+            "Vehicle Count": int(t["vehs"] or 0),
+            "Vendor Count": int(t["vends"] or 0),
+            "Route Count": int(t["rts"] or 0),
+            "Route Pairs": int(t["pairs"] or 0),
+            "Total Cost (₹)": t_cost,
+            "Capacity (KG)": t_cap,
+            "Weight (KG)": t_wt,
+            "Util %": (t_wt / t_cap * 100.0) if t_cap > 0 else 0.0,
+            "Cost/KG (₹)": (t_cost / t_wt) if t_wt > 0 else 0.0,
+        }
+    )
+
+    return pd.concat([pd.DataFrame([tot_row]), res], ignore_index=True)
+
+
+def style_monthly_summary_table(df: pd.DataFrame):
+    if df.empty:
+        return df.style
+
+    first_col = df.columns[0]
+
+    def _is_num(v) -> bool:
+        return isinstance(v, (int, float, np.number)) and pd.notna(v)
+
+    def _row_css(row):
+        styles = [""] * len(row)
+        is_tot = str(row[first_col]).upper() == "GRAND TOTAL"
+        bg = "#DBEAFE" if is_tot else ("#F8FAFC" if (row.name % 2 == 1) else "#FFFFFF")
+        for idx, col in enumerate(df.columns):
+            val = row[col]
+            if is_tot:
+                css = f"background-color: {bg}; color: #1E1B4B; font-weight: 800; border-bottom: 2px solid #2563EB;"
+            else:
+                css = f"background-color: {bg}; color: #0F172A;"
+                if col in ("Month", "LH Type"):
+                    css += " font-weight: 700;"
+            if col == "Util %" and _is_num(val) and val > 0:
+                if val < 60:
+                    css = "background-color: #FEE2E2; color: #B91C1C; font-weight: 700;"
+                else:
+                    css = "background-color: #DCFCE7; color: #15803D; font-weight: 700;"
+            styles[idx] = css
+        return styles
+
+    fmt_map = {}
+    for col in df.columns:
+        if col == "Total Cost (₹)":
+            fmt_map[col] = lambda v: f"₹{v:,.0f}" if _is_num(v) else "-"
+        elif col == "Cost/KG (₹)":
+            fmt_map[col] = lambda v: f"₹{v:,.2f}" if _is_num(v) else "-"
+        elif col == "Util %":
+            fmt_map[col] = lambda v: f"{v:,.1f}%" if _is_num(v) else "-"
+        elif col in ("Total Trips", "Vehicle Count", "Vendor Count", "Route Count", "Route Pairs", "Capacity (KG)", "Weight (KG)"):
+            fmt_map[col] = lambda v: f"{v:,.0f}" if _is_num(v) else "-"
+
+    return df.style.apply(_row_css, axis=1).format(fmt_map, na_rep="-")
+
+
+@st.cache_data(show_spinner=False)
+def build_monthly_overview_excel(
+    sheets_payload: Tuple[Tuple[str, str, pd.DataFrame], ...]
+) -> bytes:
+    """Export formatted Monthly Overview tables (Contractual & Market) to Excel."""
+    output = io.BytesIO()
+    with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
+        wb = writer.book
+        font = "Segoe UI"
+
+        fmt_title = wb.add_format(
+            {"font_name": font, "bold": True, "font_size": 12, "font_color": "#0F172A", "bg_color": "#F1F5F9", "valign": "vcenter", "border": 1, "border_color": "#CBD5E1"}
+        )
+        fmt_hdr = wb.add_format(
+            {"font_name": font, "bold": True, "font_size": 10, "bg_color": "#1E293B", "font_color": "#FFFFFF", "border": 1, "border_color": "#334155", "align": "center", "valign": "vcenter", "text_wrap": True}
+        )
+
+        def mk(bg, nf=None, bold=False, tc="#0F172A", align="right", bb=1, bc="#CBD5E1"):
+            p = {"font_name": font, "font_size": 10, "bg_color": bg, "font_color": tc, "bold": bold, "border": 1, "border_color": "#CBD5E1", "bottom": bb, "bottom_color": bc, "valign": "vcenter", "align": align}
+            if nf:
+                p["num_format"] = nf
+            return wb.add_format(p)
+
+        pal = {}
+        for tag, bg, b, tc, bb, bc in [
+            ("tot", "#DBEAFE", True, "#1E1B4B", 2, "#2563EB"),
+            ("even", "#FFFFFF", False, "#0F172A", 1, "#CBD5E1"),
+            ("odd", "#F8FAFC", False, "#0F172A", 1, "#CBD5E1"),
+        ]:
+            pal[tag] = {
+                "txt": mk(bg, None, b, tc, "left", bb, bc),
+                "txt_b": mk(bg, None, True, tc, "left", bb, bc),
+                "int": mk(bg, "#,##0", b, tc, "right", bb, bc),
+                "inr": mk(bg, "₹#,##0", b, tc, "right", bb, bc),
+                "dec": mk(bg, "₹#,##0.00", b, tc, "right", bb, bc),
+                "pct": mk(bg, "0.0%", b, tc, "right", bb, bc),
+            }
+
+        fmt_red = wb.add_format({"font_name": font, "bg_color": "#FEE2E2", "font_color": "#B91C1C", "bold": True})
+        fmt_green = wb.add_format({"font_name": font, "bg_color": "#DCFCE7", "font_color": "#15803D", "bold": True})
+
+        for sheet_name, title_txt, df_in in sheets_payload:
+            if df_in is None or df_in.empty:
+                continue
+            ws = wb.add_worksheet(sheet_name[:31])
+            ws.hide_gridlines(2)
+            ws.set_landscape()
+            ws.fit_to_pages(1, 0)
+
+            cols = list(df_in.columns)
+            ws.merge_range(0, 0, 0, len(cols) - 1, title_txt, fmt_title)
+            ws.set_row(0, 24)
+
+            # Row 2 (idx 1) = GRAND TOTAL (from df_in row 0), Row 3 (idx 2) = Header, Row 4+ = Data
+            df_prep = df_in.copy()
+            if "Util %" in df_prep.columns:
+                df_prep["Util %"] = pd.to_numeric(df_prep["Util %"], errors="coerce").fillna(0.0) / 100.0
+
+            tot_row = df_prep.iloc[0]
+            data_rows = df_prep.iloc[1:].reset_index(drop=True)
+
+            # Write Row 2: Grand Total
+            ws.set_row(1, 24)
+            for c_idx, col in enumerate(cols):
+                val = tot_row[col]
+                if pd.isna(val):
+                    val = ""
+                if col == "Total Cost (₹)":
+                    f = pal["tot"]["inr"]
+                elif col == "Cost/KG (₹)":
+                    f = pal["tot"]["dec"]
+                elif col == "Util %":
+                    f = pal["tot"]["pct"]
+                elif col in ("Total Trips", "Vehicle Count", "Vendor Count", "Route Count", "Route Pairs", "Capacity (KG)", "Weight (KG)"):
+                    f = pal["tot"]["int"]
+                else:
+                    f = pal["tot"]["txt_b"]
+                ws.write(1, c_idx, val, f)
+
+            # Write Row 3: Header
+            ws.set_row(2, 28)
+            for c_idx, col in enumerate(cols):
+                ws.write(2, c_idx, col, fmt_hdr)
+
+            # Write Row 4+: Data
+            for r_off, (_, row) in enumerate(data_rows.iterrows()):
+                r_idx = 3 + r_off
+                tag = "odd" if r_off % 2 == 1 else "even"
+                ws.set_row(r_idx, 21)
+                for c_idx, col in enumerate(cols):
+                    val = row[col]
+                    if pd.isna(val):
+                        val = ""
+                    if col == "Total Cost (₹)":
+                        f = pal[tag]["inr"]
+                    elif col == "Cost/KG (₹)":
+                        f = pal[tag]["dec"]
+                    elif col == "Util %":
+                        f = pal[tag]["pct"]
+                    elif col in ("Total Trips", "Vehicle Count", "Vendor Count", "Route Count", "Route Pairs", "Capacity (KG)", "Weight (KG)"):
+                        f = pal[tag]["int"]
+                    elif col in ("Month", "LH Type"):
+                        f = pal[tag]["txt_b"]
+                    else:
+                        f = pal[tag]["txt"]
+                    ws.write(r_idx, c_idx, val, f)
+
+            last_r = 2 + len(data_rows)
+            if "Util %" in cols and last_r >= 3:
+                u_idx = cols.index("Util %")
+                ws.conditional_format(3, u_idx, last_r, u_idx, {"type": "cell", "criteria": "between", "minimum": 0.0001, "maximum": 0.5999, "format": fmt_red})
+                ws.conditional_format(3, u_idx, last_r, u_idx, {"type": "cell", "criteria": ">=", "value": 0.60, "format": fmt_green})
+
+            if len(data_rows) > 0:
+                ws.autofilter(2, 0, last_r, len(cols) - 1)
+            ws.freeze_panes(3, 1)
+            for c_idx, col in enumerate(cols):
+                ws.set_column(c_idx, c_idx, max(len(col) + 5, 16))
+
+    return output.getvalue()
+
+
+def render_monthly_overview_tab():
+    """Dedicated Monthly Summary Tab: Vehicle Count, Vendor Count, Route Count for Contractual & Market."""
+    c_df = st.session_state.get("contractual_master_df")
+    m_df = st.session_state.get("market_master_df")
+
+    has_c = c_df is not None and not c_df.empty
+    has_m = m_df is not None and not m_df.empty
+
+    if not has_c and not has_m:
+        st.info(
+            "Upload your **Contractual** and/or **Market** Excel files in the first two tabs — "
+            "Monthly Vehicle Count, Vendor Count, and Route Count summaries will appear here automatically."
+        )
+        return
+
+    # Optional LH Type filter for this overview tab
+    all_lh_set = set()
+    if has_c:
+        all_lh_set.update(c_df["LH_Type"].dropna().unique().tolist())
+    if has_m:
+        all_lh_set.update(m_df["LH_Type"].dropna().unique().tolist())
+    all_lh_opts = sorted(all_lh_set)
+
+    top1, top2, top3 = st.columns([2.4, 2.0, 1.4])
+    with top1:
+        st.markdown(
+            '<div class="section-title">📊 Monthly Summary — Vehicle, Vendor & Route Counts</div>',
+            unsafe_allow_html=True,
+        )
+    with top2:
+        ov_lh_flt = st.multiselect(
+            "Filter LH Type",
+            options=all_lh_opts,
+            default=all_lh_opts,
+            key="overview_lh_filter",
+        )
+
+    c_filt = c_df[c_df["LH_Type"].isin(ov_lh_flt)].copy() if (has_c and ov_lh_flt) else pd.DataFrame()
+    m_filt = m_df[m_df["LH_Type"].isin(ov_lh_flt)].copy() if (has_m and ov_lh_flt) else pd.DataFrame()
+
+    c_mon = compute_monthly_count_summary(c_filt, by_lh=False)
+    c_lh = compute_monthly_count_summary(c_filt, by_lh=True)
+    m_mon = compute_monthly_count_summary(m_filt, by_lh=False)
+    m_lh = compute_monthly_count_summary(m_filt, by_lh=True)
+
+    xl_sheets = []
+    lh_tag = ", ".join(ov_lh_flt) if ov_lh_flt else "None"
+    ts_str = datetime.now().strftime("%d-%b-%Y %I:%M %p")
+    if not c_mon.empty:
+        xl_sheets.append(("Contractual Monthly", f"Contractual — Monthly Vehicle / Vendor / Route Summary | LH: {lh_tag} | {ts_str}", c_mon))
+        xl_sheets.append(("Contractual LH Monthly", f"Contractual — LH-Wise Monthly Summary | LH: {lh_tag} | {ts_str}", c_lh))
+    if not m_mon.empty:
+        xl_sheets.append(("Market Monthly", f"Market — Monthly Vehicle / Vendor / Route Summary | LH: {lh_tag} | {ts_str}", m_mon))
+        xl_sheets.append(("Market LH Monthly", f"Market — LH-Wise Monthly Summary | LH: {lh_tag} | {ts_str}", m_lh))
+
+    with top3:
+        st.markdown("<div style='height:27px;'></div>", unsafe_allow_html=True)
+        if xl_sheets:
+            ov_bytes = build_monthly_overview_excel(tuple(xl_sheets))
+            st.download_button(
+                label="📥 Download Summary Excel",
+                data=ov_bytes,
+                file_name=f"Monthly_Vehicle_Vendor_Route_Summary_{datetime.now().strftime('%Y%m%d')}.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                type="primary",
+                use_container_width=True,
+                key="overview_dl_btn",
+            )
+
+    ov_tab_c, ov_tab_m = st.tabs(
+        [
+            "🚚 Contractual Monthly Summary",
+            "🚛 Market Monthly Summary",
+        ]
+    )
+
+    with ov_tab_c:
+        if c_mon.empty:
+            st.info("No Contractual data loaded yet (or none matches selected LH Type). Upload files in the Contractual tab.")
+        else:
+            st.markdown('<div class="section-title">Contractual — Month-Wise Vehicle, Vendor & Route Count</div>', unsafe_allow_html=True)
+            st.dataframe(style_monthly_summary_table(c_mon), use_container_width=True, hide_index=True)
+
+            st.markdown('<div class="section-title">Contractual — LH-Type × Month Breakdown</div>', unsafe_allow_html=True)
+            st.dataframe(
+                style_monthly_summary_table(c_lh),
+                use_container_width=True,
+                hide_index=True,
+                height=min(480, 44 + 35 * len(c_lh)),
+            )
+
+    with ov_tab_m:
+        if m_mon.empty:
+            st.info("No Market data loaded yet (or none matches selected LH Type). Upload files in the Market tab.")
+        else:
+            st.markdown('<div class="section-title">Market — Month-Wise Vehicle, Vendor & Route Count</div>', unsafe_allow_html=True)
+            st.dataframe(style_monthly_summary_table(m_mon), use_container_width=True, hide_index=True)
+
+            st.markdown('<div class="section-title">Market — LH-Type × Month Breakdown</div>', unsafe_allow_html=True)
+            st.dataframe(
+                style_monthly_summary_table(m_lh),
+                use_container_width=True,
+                hide_index=True,
+                height=min(480, 44 + 35 * len(m_lh)),
+            )
+
+
+main_tab_contractual, main_tab_market, main_tab_monthly = st.tabs(
     [
         "🚚 Contractual Cost Comparison",
         "🚛 Market Cost Comparison",
+        "📊 Monthly Summary (Vehicle / Vendor / Route Count)",
     ]
 )
 
@@ -2415,3 +2822,6 @@ with main_tab_market:
         section_label="Market",
         example_hint="e.g., Market Cost Sep 2026.xlsx, Oct 2026.xlsx, Nov 2026.xlsx",
     )
+
+with main_tab_monthly:
+    render_monthly_overview_tab()
