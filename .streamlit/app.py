@@ -222,13 +222,37 @@ BULK_EDITABLE_COLS = [
     "Month",
 ]
 
-# Automatic LH_Type corrections applied on file load (exact Route_Validation match)
+# Automatic LH_Type corrections (applied everywhere: ingestion, cached state & derived metrics)
 ROUTE_LH_OVERRIDES: Dict[str, str] = {
     "PATH-VNS1": "Zonal LH",
+    "VNS1-PATH": "Zonal LH",
     "GZBH-MZNH-RRKH-HRDH-RKSH": "Regional LH",
+    "RKSH-HRDH-RRKH-MZNH-GZBH": "Regional LH",
     "INDH-BHOH-GWLH-DELAP": "Zonal LH",
+    "DELAP-GWLH-BHOH-INDH": "Zonal LH",
     "VPIH-SRTKDH-ANKH-BDQH-BKLH": "Regional LH",
+    "BKLH-BDQH-ANKH-SRTKDH-VPIH": "Regional LH",
 }
+
+CACHE_SCHEMA_VERSION = "v3_lh_overrides"
+
+
+def apply_route_lh_overrides(df: pd.DataFrame) -> pd.DataFrame:
+    """Force-correct LH_Type for configured routes regardless of spaces around hyphens."""
+    if df is None or df.empty or "Route_Validation" not in df.columns or "LH_Type" not in df.columns:
+        return df
+    norm_route = (
+        df["Route_Validation"]
+        .fillna("")
+        .astype(str)
+        .str.upper()
+        .str.replace(r"\s*-\s*", "-", regex=True)
+        .str.strip()
+    )
+    mapped = norm_route.map(ROUTE_LH_OVERRIDES)
+    if mapped.notna().any():
+        df["LH_Type"] = np.where(mapped.notna(), mapped, df["LH_Type"])
+    return df
 
 
 # ==============================================================================
@@ -298,6 +322,7 @@ def compute_derived_metrics(df: pd.DataFrame) -> pd.DataFrame:
         df["Route_Validation"].fillna("").astype(str).str.strip().str.upper()
     )
     df["LH_Type"] = df["LH_Type"].fillna("Unassigned").astype(str).str.strip()
+    df = apply_route_lh_overrides(df)
     df["Trip_Cost"] = clean_numeric_series(df["Trip_Cost"])
     df["Vehicle_Capacity_KG"] = clean_numeric_series(df["Vehicle_Capacity_KG"])
     df["Carried_Weight_KG"] = clean_numeric_series(df["Carried_Weight_KG"])
@@ -362,7 +387,7 @@ def pick_default_sheet(sheet_names: List[str], section_key: str) -> str:
 
 @st.cache_data(show_spinner=False)
 def read_single_excel_to_parquet(
-    file_bytes: bytes, file_name: str, sheet_name: str
+    file_bytes: bytes, file_name: str, sheet_name: str, schema_ver: str = CACHE_SCHEMA_VERSION
 ) -> Tuple[bytes, int]:
     try:
         raw_df = pd.read_excel(
@@ -502,13 +527,13 @@ def read_single_excel_to_parquet(
 
 @st.cache_data(show_spinner=False)
 def build_combined_parquet(
-    file_payloads: Tuple[Tuple[str, bytes, str], ...]
+    file_payloads: Tuple[Tuple[str, bytes, str], ...], schema_ver: str = CACHE_SCHEMA_VERSION
 ) -> Tuple[bytes, Dict[str, float]]:
     frames: List[pd.DataFrame] = []
     uploaded_rows = 0
 
     for fname, fbytes, sheet_name in file_payloads:
-        pq_bytes, r_count = read_single_excel_to_parquet(fbytes, fname, sheet_name)
+        pq_bytes, r_count = read_single_excel_to_parquet(fbytes, fname, sheet_name, CACHE_SCHEMA_VERSION)
         uploaded_rows += r_count
         if r_count > 0:
             frames.append(pq.read_table(io.BytesIO(pq_bytes)).to_pandas())
@@ -1565,7 +1590,7 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
 
             if st.session_state[k_sig] != signature:
                 with st.spinner(f"Reading {section_label} files & building fast Parquet cache..."):
-                    pq_bytes, base_totals = build_combined_parquet(file_payloads)
+                    pq_bytes, base_totals = build_combined_parquet(file_payloads, CACHE_SCHEMA_VERSION)
                     loaded_df = pq.read_table(io.BytesIO(pq_bytes)).to_pandas()
 
                     st.session_state[k_sig] = signature
@@ -1582,7 +1607,8 @@ def render_comparison_workspace(section_key: str, section_label: str, example_hi
         st.info(f"Upload your monthly **{section_label}** `.xlsx` files above ({example_hint}) to start.")
         return
 
-    master_df: pd.DataFrame = st.session_state[k_df]
+    master_df: pd.DataFrame = apply_route_lh_overrides(st.session_state[k_df])
+    st.session_state[k_df] = master_df
     baseline_totals: Dict[str, float] = st.session_state[k_base]
 
     available_months = (
@@ -2696,8 +2722,8 @@ def build_monthly_overview_excel(
 
 def render_monthly_overview_tab():
     """Dedicated Monthly Summary Tab: Vehicle Count, Vendor Count, Route Count for Contractual & Market."""
-    c_df = st.session_state.get("contractual_master_df")
-    m_df = st.session_state.get("market_master_df")
+    c_df = apply_route_lh_overrides(st.session_state.get("contractual_master_df"))
+    m_df = apply_route_lh_overrides(st.session_state.get("market_master_df"))
 
     has_c = c_df is not None and not c_df.empty
     has_m = m_df is not None and not m_df.empty
